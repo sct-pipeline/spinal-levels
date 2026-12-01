@@ -30,8 +30,10 @@ dataset does not ship a localizer centerline; it ships manual cord contours, so 
 |---|---|
 | `fundan_sacral_length.py` | Build the per-slice centroid centerline, read the S1-top and conus bounds (preferring `new/`) and measure the S1-to-conus length along the centerline -> `fundan_sacral_length.csv`. Needs only numpy / pandas / nibabel (no SCT). |
 | `correlation_length_height.py` | Correlation between the sacral S1-conus length and subject height, using the shared figure `../visualisation_utils.py` (`plot_correlation`: sex by color, dataset by marker, linear fit + 95 % CI, Spearman rho [95 % CI]), so the figure matches the cervical and combined panels. |
+| `fudan_LSE_tip_length.py` | Length from the lumbosacral enlargement (LSE) to the conus tip along the centroid centerline. LSE = slice with the largest cord CSA (`sct_process_segmentation`, angle-corrected) after a ~15 mm moving average (SCmax,mw of Büeler et al. 2024, PLOS ONE; their preferred GMmax,mw needs a GM segmentation, not available here). Tip = the same conus bound as the S1-tip length. Also computes the L1-tip length on the same centerline. Writes per-subject CSA profile QC figures -> `LSE_tip_length/fudan_LSE_tip_length.csv`. Needs SCT. |
 
 ```bash
+python fudan_LSE_tip_length.py -i <fudan root>
 python fundan_sacral_length.py -i <fudan dataset root>
 python correlation_length_height.py -i <fudan root>/sacral_length/fundan_sacral_length.csv
 ```
