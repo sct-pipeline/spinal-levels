@@ -1,26 +1,24 @@
 """
-Plot the correlation between the LSE-to-tip cord length (lumbosacral enlargement landmark to the conus tip,
-fudan_LSE_tip_length.py) and three other cord lengths for the Fudan (Shanghai) lumbar cohort:
-    - L1-L5 length   (top of L1 to the bottom of L5, ../lumbar-fudan/lumbar_fudan_L1-L5_length.py)
-    - S1-tip length  (top of S1 to the conus tip, fundan_sacral_length.py)
-    - L1-tip length  (top of L1 to the conus tip, fudan_LSE_tip_length.py, same centerline as LSE-tip)
-using the shared correlation figure (visualisation_utils.plot_correlation: sex by color, dataset by marker, linear fit
-+ 95% CI band, Spearman rho [95% CI] in the upper-left corner, legend above the plot).
+Plot the correlation between the LSE-to-tip cord length (lumbosacral enlargement landmark to the conus tip) and three
+other cord lengths, for the Fudan and Balgrist cohorts in one figure (one row; A: L1-L5, B: L1-tip, C: S1-tip; sex by
+color, dataset by marker, linear fit + 95% CI band, Spearman rho [95% CI] pooled across both datasets).
 
-Input:
-- -lse   : fudan_LSE_tip_length.csv (subject, sex, length_LSE-conus_centerline_mm, length_L1-conus_centerline_mm)
-- -s1    : fundan_sacral_length.csv (subject, length_S1-conus_centerline_mm)
-- -l1l5  : L1-L5_lengths.csv (subject, L1-L5_length_mm)
+Input (defaults under ~/data/spinal-levels):
+- Fudan
+    -lse   : fudan_LSE_tip_length.csv (fudan_LSE_tip_length.py; LSE-tip and L1-tip lengths)
+    -s1    : fundan_sacral_length.csv (fundan_sacral_length.py; S1-tip length)
+    -l1l5  : L1-L5_lengths.csv (../lumbar-fudan; L1-L5_length_mm)
+- Balgrist
+    -balgrist-lse  : balgrist_LSE_tip_length.csv (same columns as fudan_LSE_tip_length.csv)
+    -balgrist-s1   : sacral_length_S1-conus_CISS.csv (../sacral-balgrist/sacral_length_ciss.py;
+                     length_S1-conus_centerline_mm = to the manually placed conus, the same tip as the LSE-tip length)
+    -balgrist-l1l5 : lumbar_length_L1-L5_centerline.csv (length_L1-L5_centerline_mm)
 
-Output (saved to the -lse CSV folder):
-- figure_correlation_LSE-tip_vs_L1-L5.png
-- figure_correlation_LSE-tip_vs_S1-tip.png
-- figure_correlation_LSE-tip_vs_L1-tip.png
-- figure_correlation_LSE-tip_combined.png : the three panels in one row (A: L1-L5, B: L1-tip, C: S1-tip) with a
-  single shared legend
+Output:
+- <-o>/figure_correlation_LSE-tip_combined_fudan_balgrist.png
 
 Example:
-    python correlation_LSE_tip.py -i ~/data/spinal-levels/sacral_fudan
+    python correlation_LSE_tip.py
 """
 
 import os
@@ -33,14 +31,17 @@ from matplotlib.lines import Line2D
 from scipy import stats
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from visualisation_utils import (plot_correlation, spearman_ci, linear_fit_ci_band, scatter_points,   # noqa: E402
+from visualisation_utils import (spearman_ci, linear_fit_ci_band, scatter_points,   # noqa: E402
                                  legend_handles, get_dataset_markers, format_p, SEX_ORDER, SEX_COLOR,
                                  FONT_SIZE, FIT_COLOR, FIT_LINEWIDTH, FIT_BAND_COLOR, FIT_BAND_ALPHA,
                                  FIT_LEGEND_LABEL, CORRELATION_FIGSIZE, CORRELATION_HEADROOM,
                                  PANEL_LETTER_SIZE)
 
-DATASET = 'Fudan'
-DEFAULT_ROOT = os.path.expanduser('~/data/spinal-levels/sacral_fudan')
+S1_COL = 'length_S1-conus_centerline_mm'   # same column name in the Fudan and Balgrist S1-tip CSVs
+L1L5_COL = 'L1-L5_length_mm'
+BALGRIST_L1L5_COL = 'length_L1-L5_centerline_mm'
+DATA = os.path.expanduser('~/data/spinal-levels')
+FUDAN = os.path.join(DATA, 'sacral_fudan')
 LSE_LABEL = 'Cord length LSE to conus tip [cm]'
 # (column in the merged dataframe, axis label, figure suffix)
 COMPARISONS = [('L1-L5_length_mm', 'Cord length L1 to L5 [cm]', 'L1-L5'),
@@ -96,41 +97,55 @@ def plot_combined(df, fname):
     print(f'Figure saved to {fname}')
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Correlate the Fudan LSE-tip cord length with the L1-L5, S1-tip and '
-                                                 'L1-tip lengths.')
-    parser.add_argument('-i', default=DEFAULT_ROOT, help=f'Fudan dataset root (used for the default CSV paths). '
-                                                         f'Default: {DEFAULT_ROOT}')
-    parser.add_argument('-lse', default=None, help='LSE-tip CSV. Default: <-i>/LSE_tip_length/fudan_LSE_tip_length.csv')
-    parser.add_argument('-s1', default=None, help='S1-tip CSV. Default: <-i>/sacral_length/fundan_sacral_length.csv')
-    parser.add_argument('-l1l5', default=None, help='L1-L5 CSV. Default: <-i>/derivatives/L1-L5/L1-L5_lengths.csv')
-    args = parser.parse_args()
-
-    root = os.path.abspath(os.path.expanduser(args.i))
-    lse_csv = os.path.expanduser(args.lse or os.path.join(root, 'LSE_tip_length', 'fudan_LSE_tip_length.csv'))
-    s1_csv = os.path.expanduser(args.s1 or os.path.join(root, 'sacral_length', 'fundan_sacral_length.csv'))
-    l1l5_csv = os.path.expanduser(args.l1l5 or os.path.join(root, 'derivatives', 'L1-L5', 'L1-L5_lengths.csv'))
-    out_dir = os.path.dirname(os.path.abspath(lse_csv))
-
+def load_dataset(dataset, lse_csv, l1l5_csv, s1_csv, l1l5_col=L1L5_COL):
+    """LSE-tip and L1-tip CSV merged with the L1-L5 (l1l5_col, renamed to L1L5_COL) and S1-tip lengths."""
     df = pd.read_csv(lse_csv)
-    df = df.merge(pd.read_csv(s1_csv)[['subject', 'length_S1-conus_centerline_mm']], on='subject', how='left')
-    df = df.merge(pd.read_csv(l1l5_csv)[['subject', 'L1-L5_length_mm']], on='subject', how='left')
+    l1l5 = pd.read_csv(l1l5_csv)[['subject', l1l5_col]].rename(columns={l1l5_col: L1L5_COL})
+    df = df.merge(l1l5, on='subject', how='left')
+    df = df.merge(pd.read_csv(s1_csv)[['subject', S1_COL]], on='subject', how='left')
     df['sex'] = df['sex'].astype(str).str.upper()
-    df['dataset'] = DATASET
+    df['dataset'] = dataset
     df['LSE_tip_cm'] = df['length_LSE-conus_centerline_mm'] / 10   # plot in cm
+    return df
 
-    for col, label, suffix in COMPARISONS:
-        d = df.dropna(subset=['LSE_tip_cm', col, 'sex']).copy()
-        d['other_cm'] = d[col] / 10
-        rho, p = stats.spearmanr(d['LSE_tip_cm'], d['other_cm'])
+
+def print_stats(df, label):
+    for col, _, suffix in COMPARISONS:
+        d = df.dropna(subset=['LSE_tip_cm', col, 'sex'])
+        rho, p = stats.spearmanr(d['LSE_tip_cm'], d[col])
         rho_lo, rho_hi = spearman_ci(rho, len(d))
-        print(f'{DATASET}: LSE-tip vs {suffix}: n = {len(d)}, Spearman rho = {rho:.2f} '
+        print(f'{label}: LSE-tip vs {suffix}: n = {len(d)}, Spearman rho = {rho:.2f} '
               f'[95% CI {rho_lo:.2f}, {rho_hi:.2f}], p = {p:.3f}')
-        plot_correlation(d, 'LSE_tip_cm', 'other_cm', LSE_LABEL, label,
-                         os.path.join(out_dir, f'figure_correlation_LSE-tip_vs_{suffix}.png'))
-        plt.close('all')
 
-    plot_combined(df, os.path.join(out_dir, 'figure_correlation_LSE-tip_combined.png'))
+
+def main():
+    parser = argparse.ArgumentParser(description='Correlate the LSE-tip cord length with the L1-L5, L1-tip and S1-tip '
+                                                 'lengths for Fudan and Balgrist.')
+    parser.add_argument('-lse', type=os.path.expanduser,
+                        default=os.path.join(FUDAN, 'LSE_tip_length', 'fudan_LSE_tip_length.csv'))
+    parser.add_argument('-s1', type=os.path.expanduser,
+                        default=os.path.join(FUDAN, 'sacral_length', 'fundan_sacral_length.csv'))
+    parser.add_argument('-l1l5', type=os.path.expanduser,
+                        default=os.path.join(FUDAN, 'derivatives', 'L1-L5', 'L1-L5_lengths.csv'))
+    parser.add_argument('-balgrist-lse', type=os.path.expanduser,
+                        default=os.path.join(DATA, 'sacral_balgrist', 'balgrist_LSE_tip_length.csv'))
+    parser.add_argument('-balgrist-s1', type=os.path.expanduser,
+                        default=os.path.join(DATA, 'sacral_balgrist', 'sacral_length_S1-conus_CISS.csv'))
+    parser.add_argument('-balgrist-l1l5', type=os.path.expanduser,
+                        default=os.path.join(DATA, 'lumbar_Balgrist', 'results_and_figures',
+                                             'lumbar_length_L1-L5_centerline.csv'))
+    parser.add_argument('-o', type=os.path.expanduser, default=os.path.join(DATA, 'sacral_combined'),
+                        help='Output folder.')
+    args = parser.parse_args()
+    os.makedirs(args.o, exist_ok=True)
+
+    fudan = load_dataset('Fudan', args.lse, args.l1l5, args.s1)
+    balgrist = load_dataset('Balgrist', args.balgrist_lse, args.balgrist_l1l5, args.balgrist_s1,
+                            l1l5_col=BALGRIST_L1L5_COL)
+    both = pd.concat([fudan, balgrist], ignore_index=True)
+    for df, label in [(fudan, 'Fudan'), (balgrist, 'Balgrist'), (both, 'Fudan + Balgrist')]:
+        print_stats(df, label)
+    plot_combined(both, os.path.join(args.o, 'figure_correlation_LSE-tip_combined_fudan_balgrist.png'))
 
 
 if __name__ == '__main__':
