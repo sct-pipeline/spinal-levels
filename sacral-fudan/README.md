@@ -10,14 +10,12 @@ dataset does not ship a localizer centerline; it ships manual cord contours, so 
 1. **Centerline.** Per-axial-slice centroid of the CISS cord segmentation
    (`derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz`, rasterized from the manual `cord_*` contours); it reaches
    the conus.
-2. **Bounds.** Manually placed top-of-S1 and conus points
-   (`sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json`).
-3. **Corrected conus.** The cord segmentation stops a few mm above the true conus for the larger subjects, so the
-   first conus points sat too low (in the cauda equina), inflating the length by 5 to 9 mm. The conus was re-checked
-   and raised on the **sagittal** view; corrected points live in a `new/` subfolder next to each subject's original
-   bounds. The length script prefers `new/` when present (original otherwise) and records the choice in the
-   `S1top_source` / `conus_source` columns. After the fix the centerline reaches the corrected conus
-   (`centerline_extrap_mm` ~ 0 to 2 mm); no re-segmentation is needed.
+2. **Bounds.** Top of S1 and conus points (`sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json`), derived
+   automatically: top of S1 = most superior point of the S1 nerve-root markers; conus = lowest slice of the cord
+   segmentation.
+3. **Corrected bounds (optional).** If a corrected point exists in a `new/` subfolder next to a subject's bounds, the
+   length script uses it instead and records the choice in the `S1top_source` / `conus_source` columns. No `new/`
+   folders exist at the moment.
 4. **Length.** The centerline x, y are smoothed and the arc length is taken between the two world-Z levels, with
    exact interpolation at each level (same as `../sacral-balgrist`).
 5. **Correlation.** `correlation_length_height.py` correlates the length with subject height, coloured by sex,
@@ -28,7 +26,7 @@ dataset does not ship a localizer centerline; it ships manual cord contours, so 
 
 | Script | What it does |
 |---|---|
-| `fundan_sacral_length.py` | Build the per-slice centroid centerline, read the S1-top and conus bounds (preferring `new/`) and measure the S1-to-conus length along the centerline -> `fundan_sacral_length.csv`. Needs only numpy / pandas / nibabel (no SCT). |
+| `fundan_sacral_length.py` | Build the per-slice centroid centerline, read the S1-top and conus bounds (`new/` preferred when present) and measure the S1-to-conus length along the centerline -> `fundan_sacral_length.csv`. Needs only numpy / pandas / nibabel (no SCT). |
 | `correlation_length_height.py` | Correlation between the sacral S1-conus length and subject height, using the shared figure `../visualisation_utils.py` (`plot_correlation`: sex by color, dataset by marker, linear fit + 95 % CI, Spearman rho [95 % CI]), so the figure matches the cervical and combined panels. |
 | `fudan_LSE_tip_length.py` | Length from the lumbosacral enlargement (LSE) to the conus tip along the centroid centerline. LSE = slice with the largest cord CSA (`sct_process_segmentation`, angle-corrected) after a ~15 mm moving average (SCmax,mw of Büeler et al. 2024, PLOS ONE; their preferred GMmax,mw needs a GM segmentation, not available here). Tip = the same conus bound as the S1-tip length. Also computes the L1-tip length on the same centerline. Writes per-subject CSA profile QC figures -> `LSE_tip_length/fudan_LSE_tip_length.csv`. Needs SCT. |
 | `correlation_LSE_tip.py` | Correlation between the LSE-tip length and the L1-L5, L1-tip and S1-tip lengths: one figure per comparison (shared `plot_correlation` style) and a combined one-row figure (A: L1-L5, B: L1-tip, C: S1-tip) with a single shared legend. |
