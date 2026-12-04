@@ -30,8 +30,8 @@ The script requires the SCT conda environment to be activated:
     conda activate venv_sct
 
 Example:
-    python 02_compute_cord_length.py -i ~/data/balgrist/14_LTR/bids/derivatives/labels
-    python 02_compute_cord_length.py -i ~/data/balgrist/14_LTR/bids/derivatives/labels -smooth 5
+    python 02_compute_cord_length.py -i ~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/derivatives/labels
+    python 02_compute_cord_length.py -i ~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/derivatives/labels -smooth 5
 
 Authors: Elia Rochiccioli, Jan Valosek
 """
