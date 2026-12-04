@@ -6,17 +6,18 @@ whole-cord / lumbar centerline metric). The cord curvature is accounted for (arc
 Unlike Balgrist, the Fudan dataset does not ship a localizer centerline, so the centerline substrate differs:
 - centerline = per-axial-slice centroid of the CISS cord segmentation
   (derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz, rasterized from the manual cord_* contours; it reaches the conus);
-- bounds     = manually placed S1-top and conus points (sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json).
+- bounds     = S1-top and conus points (sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json), derived
+               automatically: S1-top = most superior point of the S1 nerve-root markers; conus = lowest slice of the
+               cord segmentation.
 
-The conus of the cord segmentation stops a few mm above the true conus for the larger subjects, so the conus was
-re-checked and raised on the SAGITTAL view; corrected points live in a `new/` subfolder next to each subject's
-original bounds. This script prefers `new/<file>` when present (falling back to the original point), and records the
-choice in the S1top_source / conus_source columns.
+If a corrected point exists in a `new/` subfolder next to a subject's bounds, this script uses it instead (falling back
+to the original point) and records the choice in the S1top_source / conus_source columns. No `new/` folders exist at
+the moment.
 
 Input (-i: Fudan dataset root):
 - derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz           # cord mask
-- sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json   # manual bounds (original)
-- sacral_length/bounds/sub-*/new/sub-*_{S1top,conus}.mrk.json  # corrected bounds (preferred when present)
+- sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json   # bounds (automatic)
+- sacral_length/bounds/sub-*/new/sub-*_{S1top,conus}.mrk.json  # corrected bounds (optional, preferred when present)
 - derivatives/L1-L5/L1-L5_lengths.csv                       # sex, height_cm, age, weight_kg
 
 Output (-o, default <-i>/sacral_length):

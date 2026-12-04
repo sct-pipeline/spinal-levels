@@ -11,8 +11,8 @@ LSE landmark (after Büeler et al. 2024, PLOS ONE, https://doi.org/10.1371/journ
     sct_process_segmentation. Slices where the full window does not fit within the cord mask are not considered.
 Tip:
     The conus bound already used for the S1-to-conus length (sacral_length/bounds/sub-*/[new/]sub-*_conus.mrk.json;
-    new/ preferred), so the LSE-tip and S1-tip lengths share the same tip. (The paper extrapolated the CSA curve to
-    zero because of its 5-mm slices; here the conus is checked manually on ~2-mm slices.)
+    new/ preferred), so the LSE-tip and S1-tip lengths share the same tip. This bound is the lowest slice of the cord
+    segmentation. (The paper extrapolated the CSA curve to zero because of its 5-mm slices.)
 Length:
     Arc length along the per-slice centroid centerline of the cord mask (10 mm moving average), between the world-Z
     levels of the LSE slice and the tip, using the same function as fundan_sacral_length.py. The L1-tip length

@@ -5,7 +5,7 @@ Compare two centerlines for the Fudan sacral cord length (top of S1 to the conus
     - get_centerline : centerline fitted to the same cord segmentation with SCT's get_centerline()
                        (bspline, smooth=30, as in sct_process_segmentation and ../lumbar-fudan/lumbar_fudan_L1-L5_length.py)
 
-For the get_centerline length, each manual bound (S1-top, conus) is converted from physical space to a (real-valued)
+For the get_centerline length, each bound (S1-top, conus) is converted from physical space to a (real-valued)
 RPI slice index of the cord segmentation, and the length is the difference of the cumulative centerline length
 (Centerline.incremental_length) interpolated at the two slices, as in the lumbar scripts. If a bound falls outside the
 segmentation (typically the conus below the end of the cord mask), the cumulative length is linearly extrapolated;
