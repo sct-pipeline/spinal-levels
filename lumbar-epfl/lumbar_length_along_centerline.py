@@ -18,7 +18,10 @@ for the spinal cord curvature.
        physical space (mm).
     2. The two end points are found on the axial slices as in lumbar_length_count_slices.py (-metric):
         - top-bottom (default): from the top edge of the most superior slice of L1 to the bottom edge of the most
-          inferior slice of L5 (i.e., both end slices included)
+          inferior slice of L5 (i.e., both end slices included) in which the centerline lies inside the level, i.e.
+          where the centerline crosses the level boundary (partial end slices, where the level covers only a part of
+          the cord, are ignored; identical to the most superior/inferior slice of the level when the level boundaries
+          are axial)
         - midpoints: from the center of mass slice of L1 to the center of mass slice of S1
     3. The length is the arc length of the centerline between the two end slices (cumulative length of the centerline
        segments, computed by SCT's Centerline class, linearly interpolated at the end slices).
@@ -62,19 +65,38 @@ from spinalcordtoolbox.types import Centerline
 from utils import METRICS, generate_length_figure, generate_correlation_figure
 
 
-def get_level_slice(fname, point):
+def get_level_crossing(mask, arr_ctl, point):
+    """
+    Position where the centerline enters or leaves a spinal level, in RPI slice index: 'top': top edge of the most
+    superior slice in which the centerline lies inside the level; 'bottom': bottom edge of the most inferior one.
+    Unlike the most superior/inferior slice of the level mask, this ignores the partial end slices where an oblique
+    level boundary covers only a part of the cord (e.g. a tilted cord on a sagittal image).
+    :param mask: level mask (bool array, RPI)
+    :param arr_ctl: centerline in RPI voxel coordinates (3 x n, one point per axial slice)
+    :param point: 'top' or 'bottom'
+    :return: slice position (float, in slices); NaN if the centerline never enters the level
+    """
+    ix, iy, iz = (np.clip(np.round(arr_ctl[i]).astype(int), 0, mask.shape[i] - 1) for i in range(3))
+    z = iz[mask[ix, iy, iz]]
+    if len(z) == 0:
+        return np.nan
+    return z.max() + 0.5 if point == 'top' else z.min() - 0.5
+
+
+def get_level_slice(fname, point, arr_ctl):
     """
     Get a slice position of a spinal level mask along the superior-inferior (S-I) axis, in RPI slice index.
-    The top and bottom positions are at the edge of the end slice (+/- half a slice), so that both end slices are
-    included in the length.
     :param fname: path to the mask
-    :param point: 'top': top edge of the most superior slice; 'bottom': bottom edge of the most inferior slice;
-    'center': center of mass along the S-I axis
+    :param point: 'top' / 'bottom': where the centerline enters / leaves the level (get_level_crossing; edge of the
+    end slice, so that both end slices are included in the length); 'center': center of mass along the S-I axis
+    :param arr_ctl: centerline in RPI voxel coordinates (3 x n)
     :return: slice position (float, in slices)
     """
     # Reorient to RPI so that the third axis is the S-I axis (slice 0 is the most inferior)
-    z = np.where(Image(fname).change_orientation('RPI').data > 0)[2]
-    return {'top': z.max() + 0.5, 'bottom': z.min() - 0.5, 'center': z.mean()}[point]
+    mask = Image(fname).change_orientation('RPI').data > 0
+    if point == 'center':
+        return np.where(mask)[2].mean()
+    return get_level_crossing(mask, arr_ctl, point)
 
 
 def fit_centerline(fname_seg, param_centerline, fname_out=None):
@@ -83,7 +105,7 @@ def fit_centerline(fname_seg, param_centerline, fname_out=None):
     :param fname_seg: path to the whole spinal cord mask
     :param param_centerline: ParamCenterline
     :param fname_out: if provided, the centerline image is saved there (for visual QC)
-    :return: Centerline (SCT) in physical space (mm), and the RPI slice index of each centerline point
+    :return: Centerline (SCT) in physical space (mm), and the centerline in RPI voxel coordinates (3 x n)
     """
     im_seg = Image(fname_seg).change_orientation('RPI')
     # space='pix' keeps the slice index of each point (third row of arr_ctl); the points are then converted to
@@ -93,7 +115,7 @@ def fit_centerline(fname_seg, param_centerline, fname_out=None):
     deriv = im_seg.transfo_pix2phys(arr_ctl_der.T, mode='relative')
     if fname_out:
         im_ctl.change_orientation(Image(fname_seg).orientation).save(fname_out, mutable=True, verbose=0)
-    return Centerline(*points.T, *deriv.T), arr_ctl[2]
+    return Centerline(*points.T, *deriv.T), arr_ctl
 
 
 def compute_length(dir_path, metric, param_centerline):
@@ -119,12 +141,12 @@ def compute_length(dir_path, metric, param_centerline):
             continue
 
         # Centerline in physical space; cumulative length (mm) at each centerline point, from the most inferior one
-        centerline, z_ctl = fit_centerline(fname_seg, param_centerline,
-                                           fname_out=os.path.join(dir_qc, f'{prefix}_centerline.nii.gz'))
-        length_at_slice = interp1d(z_ctl, centerline.incremental_length, fill_value='extrapolate')
+        centerline, arr_ctl = fit_centerline(fname_seg, param_centerline,
+                                             fname_out=os.path.join(dir_qc, f'{prefix}_centerline.nii.gz'))
+        length_at_slice = interp1d(arr_ctl[2], centerline.incremental_length, fill_value='extrapolate')
 
-        z_first = get_level_slice(fname_first, metric['point_first'])
-        z_last = get_level_slice(fname_last, metric['point_last'])
+        z_first = get_level_slice(fname_first, metric['point_first'], arr_ctl)
+        z_last = get_level_slice(fname_last, metric['point_last'], arr_ctl)
         length = float(length_at_slice(z_first) - length_at_slice(z_last))
         print(f"{subject}: {metric['label']} = {length:.1f} mm along the centerline")
         rows.append({'subject': subject, f"{metric['name']}_along_centerline_mm": length})
