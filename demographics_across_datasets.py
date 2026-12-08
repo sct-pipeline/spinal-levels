@@ -12,6 +12,8 @@ Datasets (subjects listed in <dataset>/subjects-to-analyse.yml) and the source o
     - NeuroRestore (lumbar):     Internal_NeuroRestore_dataset.tsv (private, only the measurements are shared; no
                                  subjects-to-analyse.yml, the healthy subjects are used as in
                                  lumbar-combined/combine_lumbar_lengths.py)
+    - Marseille (lumbar):        participants.tsv of lumbar-marseille (ses-SPpre rows; no subjects-to-analyse.yml, the
+                                 subjects of lumbar-marseille/lumbar_length_along_centerline_levels.py output are used)
 
 Output (saved to the -o folder):
     - demographics_per_subject.csv: dataset, subject, sex and age of all subjects
@@ -40,6 +42,8 @@ BALGRIST_XLSX = os.path.join(DATA_DIR, 'lumbar_Balgrist', 'bids',
 EPFL_TSV = os.path.join(DATA_DIR, 'lumbar_epfl', 'participants.tsv')
 FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'L1-L5_lengths.xlsx')
 NEURORESTORE_TSV = os.path.join(DATA_DIR, 'lumbar_neurorestore', 'Internal_NeuroRestore_dataset.tsv')
+MARSEILLE_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/lumbar-marseille/participants.tsv')
+MARSEILLE_CSV = os.path.join(DATA_DIR, 'lumbar-marseille', 'lumbar_length_L1-L5_along_centerline_levels.csv')
 OUTPUT_DIR = os.path.join(DATA_DIR, 'figures_across_datasets')
 
 # Dataset name: folder (in this repo) with the subjects-to-analyse.yml file (None: all subjects returned by the loader)
@@ -51,12 +55,13 @@ DATASET_YML = {
     'EPFL': 'lumbar-epfl',
     'Fudan': 'lumbar-fudan',
     'NeuroRestore': None,
+    'Marseille': None,
 }
 
 # Region: datasets
 REGION_DATASETS = {
     'Cervical': ['spine-generic', 'whole-spine', 'kcl'],
-    'Lumbar': ['Balgrist', 'EPFL', 'Fudan', 'NeuroRestore'],
+    'Lumbar': ['Balgrist', 'EPFL', 'Fudan', 'NeuroRestore', 'Marseille'],
 }
 
 
@@ -97,6 +102,22 @@ def load_neurorestore(fname):
     df = pd.read_csv(fname, sep='\t')
     df = df[df['affection'] == 'HEALTHY']
     return df.rename(columns={'sub-id': 'subject', 'sex [F/M]': 'sex'})[['subject', 'sex', 'age']]
+
+
+def load_marseille(fname_tsv, fname_csv):
+    """
+    Sex and age (ses-SPpre rows of participants.tsv; participants.tsv has one row per session) of the subjects in the
+    lumbar-marseille/lumbar_length_along_centerline_levels.py output.
+    """
+    df = load_participants_tsv_session(fname_tsv, 'ses-SPpre')
+    return df[df['subject'].isin(pd.read_csv(fname_csv)['subject'])]
+
+
+def load_participants_tsv_session(fname, session):
+    """participant_id, sex and age from a BIDS participants.tsv file with one row per session."""
+    df = pd.read_csv(fname, sep='\t', na_values='n/a')
+    df = df[df['session_id'] == session]
+    return df.rename(columns={'participant_id': 'subject'})[['subject', 'sex', 'age']]
 
 
 def load_dataset(dataset, df_participants):
@@ -167,8 +188,9 @@ def print_sentence(rows):
           f"dataset from King's College London (KCL), UK ({describe('kcl', 'two sessions [test-retest], ')}),11,12 "
           f"lumbar dataset from Balgrist University Hospital, Switzerland ({describe('Balgrist')}), an open-access "
           f"lumbar dataset EPFL, Switzerland ({describe('EPFL')}),13 lumbar dataset from NeuroRestore "
-          f"({describe('NeuroRestore')}), and an open-access lumbar dataset from Fudan University, China "
-          f"({describe('Fudan')}).6")
+          f"({describe('NeuroRestore')}), an open-access lumbar dataset from Fudan University, China "
+          f"({describe('Fudan')}),6 and a lumbar dataset from Aix-Marseille University, France "
+          f"({describe('Marseille')}).")
 
     pooled = next(r for r in rows if r['dataset'] == 'Pooled')
     n_datasets = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][len(DATASET_YML)]
@@ -192,6 +214,7 @@ def main():
         load_dataset('EPFL', load_participants_tsv(EPFL_TSV)),
         load_dataset('Fudan', load_fudan(FUDAN_XLSX)),
         load_dataset('NeuroRestore', load_neurorestore(NEURORESTORE_TSV)),
+        load_dataset('Marseille', load_marseille(MARSEILLE_TSV, MARSEILLE_CSV)),
     ], ignore_index=True)
 
     fname_subjects = os.path.join(dir_out, 'demographics_per_subject.csv')

@@ -16,6 +16,7 @@ DATASET_MARKERS = {
     'Fudan': 'D',                 # Dataset 5: diamond
     'KCL': 'v',                   # Dataset 6: inverted triangle
     'NeuroRestore': 'p',          # Dataset 7: pentagon
+    'Marseille': 'h',             # Dataset 8: hexagon
 }
 
 FONT_SIZE = 14
@@ -46,7 +47,7 @@ UNFILLED_MARKER_SIZE_FACTOR = 1.6
 UNFILLED_LINEWIDTH = 1.2
 LEGEND_MARKER_SIZE = 7
 # Filled markers that look smaller than the others at the same `s` are drawn larger in the plots (not in the legend)
-MARKER_SIZE_FACTOR = {'p': 1.6}   # pentagon (NeuroRestore)
+MARKER_SIZE_FACTOR = {'p': 1.6, 'h': 1.6}   # pentagon (NeuroRestore), hexagon (Marseille)
 # Color of the dataset markers in the legend (dataset is shown by marker only)
 LEGEND_DATASET_COLOR = 'dimgray'
 
@@ -234,11 +235,19 @@ def plot_correlation(df, x_col, y_col, xlabel, ylabel, fname_figure, sex_col='se
     else:
         # Sex and datasets on the first two rows, the linear fit alone on the third row (the legend is filled column
         # by column, so each column gets two entries followed by the fit or an invisible placeholder)
-        ncol = int(np.ceil(len(handles) / 2))
         blank = Patch(alpha=0, label=' ')
-        columns = [handles[2 * c:2 * c + 2] for c in range(ncol)]
-        handles = [h for c, column in enumerate(columns)
-                   for h in column + [blank] * (2 - len(column)) + [fit_handle if c == 0 else blank]]
+        ncol = int(np.ceil(len(handles) / 2))
+        if ncol <= CORRELATION_LEGEND_NCOL:
+            columns = [handles[2 * c:2 * c + 2] for c in range(ncol)]
+            handles = [h for c, column in enumerate(columns)
+                       for h in column + [blank] * (2 - len(column)) + [fit_handle if c == 0 else blank]]
+        else:
+            # Too many entries for the figure width: the sexes and the linear fit in the first column, the datasets
+            # three per column in the next ones
+            n_sex = sum(isinstance(h, Patch) for h in handles)
+            columns = [handles[:n_sex] + [fit_handle]] + [handles[i:i + 3] for i in range(n_sex, len(handles), 3)]
+            ncol = len(columns)
+            handles = [h for column in columns for h in column + [blank] * (3 - len(column))]
     add_legend_above(ax, handles, ncol=ncol)
 
     if panel_letter:
