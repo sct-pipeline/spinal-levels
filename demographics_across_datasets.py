@@ -6,7 +6,7 @@ Datasets (subjects listed in <dataset>/subjects-to-analyse.yml) and the source o
     - spine-generic (cervical):  participants.tsv of data-multi-subject
     - whole-spine (cervical):    participants.tsv of whole-spine (ds005616)
     - kcl (cervical):            participants.csv of the King's College London (KCL) dataset
-    - Balgrist (lumbar):         spreadsheet with the spinal level heights (age at ses-03)
+    - Balgrist (lumbar):         participants.tsv of the Balgrist localizer dataset (age at ses-03)
     - EPFL (lumbar):             participants.tsv of the EPFL lumbar dataset
     - Fudan (lumbar):            L1-L5_lengths.xlsx
     - NeuroRestore (lumbar):     Internal_NeuroRestore_dataset.tsv (private, only the measurements are shared; no
@@ -35,8 +35,7 @@ DATA_DIR = os.path.expanduser('~/data/spinal-levels')
 SPINE_GENERIC_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/data-multi-subject/participants.tsv')
 WHOLE_SPINE_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/whole-spine/participants.tsv')
 KCL_CSV = os.path.join(DATA_DIR, 'cervical_kcl', 'participants.csv')
-BALGRIST_XLSX = os.path.join(DATA_DIR, 'lumbar_Balgrist', 'bids',
-                             'spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx')
+BALGRIST_TSV = os.path.join(DATA_DIR, 'whole-spine_localizer_Balgrist', 'bids', 'participants.tsv')
 EPFL_TSV = os.path.join(DATA_DIR, 'lumbar_epfl', 'participants.tsv')
 FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'L1-L5_lengths.xlsx')
 NEURORESTORE_TSV = os.path.join(DATA_DIR, 'lumbar_neurorestore', 'Internal_NeuroRestore_dataset.tsv')
@@ -76,14 +75,6 @@ def load_kcl(fname):
     """Sex ('female'/'male' -> 'F'/'M') and age from the KCL participants.csv file."""
     df = pd.read_csv(fname, encoding='utf-8-sig').rename(columns={'id': 'subject'})
     df['sex'] = df['sex'].str.strip().str.upper().str[0]
-    return df[['subject', 'sex', 'age']]
-
-
-def load_balgrist(fname):
-    """Sex and age (at ses-03) from the Balgrist spreadsheet; summary rows below the subjects are dropped."""
-    df = pd.read_excel(fname, sheet_name='Spinal level heights (mm)')
-    df = df.rename(columns={'Participants': 'subject', 'Age at ses-03': 'age'})
-    df = df[df['subject'].astype(str).str.startswith('sub-')]
     return df[['subject', 'sex', 'age']]
 
 
@@ -188,7 +179,7 @@ def main():
         load_dataset('spine-generic', load_participants_tsv(SPINE_GENERIC_TSV)),
         load_dataset('whole-spine', load_participants_tsv(WHOLE_SPINE_TSV)),
         load_dataset('kcl', load_kcl(KCL_CSV)),
-        load_dataset('Balgrist', load_balgrist(BALGRIST_XLSX)),
+        load_dataset('Balgrist', load_participants_tsv(BALGRIST_TSV)),
         load_dataset('EPFL', load_participants_tsv(EPFL_TSV)),
         load_dataset('Fudan', load_fudan(FUDAN_XLSX)),
         load_dataset('NeuroRestore', load_neurorestore(NEURORESTORE_TSV)),

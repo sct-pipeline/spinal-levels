@@ -21,33 +21,31 @@ METRICS = {
 
 FONT_SIZE = 14
 
-# Data: labeled spinal cord segmentations (sub-*/*_spinallevels_dseg.nii.gz) and the Excel file with the subject sex
-# and height ('sex' and 'Height (cm)' columns in the 'Spinal level heights (mm)' sheet)
+# Data: labeled spinal cord segmentations (sub-*/*_spinallevels_dseg.nii.gz) and the BIDS participants.tsv with the
+# subject sex and height ('participant_id', 'sex' (M/F) and 'height' (cm) columns; shared with the localizer dataset)
 DATA_DIR = os.path.expanduser('~/data/spinal-levels/lumbar_Balgrist')
 INPUT_DIR = os.path.join(DATA_DIR, 'bids')
-PARTICIPANTS_XLSX = os.path.join(INPUT_DIR, 'spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx')
+PARTICIPANTS_TSV = os.path.expanduser('~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/participants.tsv')
 # Output folder for the CSV files and figures
 OUTPUT_DIR = os.path.join(DATA_DIR, 'results_and_figures')
-PARTICIPANTS_SHEET = 'Spinal level heights (mm)'
 
 # Female and male colors and markers
 SEX_STYLE = {'F': {'color': '#d62728', 'marker': 'o', 'label': 'Female'},
              'M': {'color': '#2a78d6', 'marker': 's', 'label': 'Male'}}
 
 
-def add_sex_height(df, fname_xlsx):
+def add_sex_height(df, fname_participants):
     """
-    Add the subject sex ('F'/'M') and height (cm) from the Excel file to the dataframe.
+    Add the subject sex ('F'/'M') and height (cm) from the BIDS participants.tsv file to the dataframe.
     :param df: dataframe with a 'subject' column
-    :param fname_xlsx: Excel file with the 'sex' and 'Height (cm)' columns in the PARTICIPANTS_SHEET sheet
-    :return: dataframe with 'sex' and 'height' columns (NaN for subjects not in the Excel file)
+    :param fname_participants: participants.tsv with the 'participant_id', 'sex' and 'height' columns ('n/a' = missing)
+    :return: dataframe with 'sex' and 'height' columns (NaN for subjects not in participants.tsv)
     """
-    df_xlsx = pd.read_excel(fname_xlsx, sheet_name=PARTICIPANTS_SHEET)
-    df_xlsx = df_xlsx[df_xlsx['Participants'].astype(str).str.startswith('sub-')]
-    df_xlsx['sex'] = df_xlsx['sex'].str.upper()   # 'f'/'m' -> 'F'/'M'
-    df_xlsx = df_xlsx.rename(columns={'Height (cm)': 'height'})
-    return df.merge(df_xlsx[['Participants', 'sex', 'height']], how='left', left_on='subject',
-                    right_on='Participants').drop(columns='Participants')
+    participants = pd.read_csv(fname_participants, sep='\t', na_values='n/a')
+    participants['sex'] = participants['sex'].str.strip().str.upper()
+    participants['height'] = pd.to_numeric(participants['height'], errors='coerce').astype(float)
+    return df.merge(participants[['participant_id', 'sex', 'height']], how='left', left_on='subject',
+                    right_on='participant_id').drop(columns='participant_id')
 
 
 def spearman_ci(rho, n, alpha=0.05):
