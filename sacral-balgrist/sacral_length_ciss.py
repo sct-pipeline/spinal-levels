@@ -20,9 +20,9 @@ Input:
              searched recursively)
     -dseg  : folder with the spinal-level segmentations (<CISS name>_spinallevels_dseg.nii.gz, searched recursively).
              Default: same as -seg.
-    -xlsx  : Excel file with the subject sex and height ('Spinal level heights (mm)' sheet)
+    -participants : BIDS participants.tsv with the subject sex and height ('participant_id', 'sex', 'height')
     -conus-csv : CSV file with the conus world-Z read on the CISS (columns 'subject' (number, e.g. 3 for sub-ltr03)
-                 and 'world_z_mm_ciss_tip'), as used for the whole-cord length (../lumbar-balgrist/snap_conus.py)
+                 and 'world_z_mm_ciss_tip'), as used for the whole-cord length (../localizer_cord_length/01a_place_conus_from_ciss.py)
 
 Output (-o):
     - sacral_length_S1-conus_CISS.csv: per subject, sex, height, the two lengths and QC columns:
@@ -48,7 +48,7 @@ The script requires the SCT conda environment:
 Example:
     python sacral_length_ciss.py \
         -seg ~/data/spinal-levels/lumbar_Balgrist/bids/derivatives/labels \
-        -xlsx ~/data/spinal-levels/lumbar_Balgrist/bids/spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx \
+        -participants ~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/participants.tsv \
         -conus-csv tip_conus_CISS_worldZ.csv \
         -o ~/data/spinal-levels/sacral_Balgrist_CISS
 """
@@ -68,7 +68,6 @@ from spinalcordtoolbox.types import Centerline
 S1_VALUE = 6
 LENGTH_COL = 'length_S1-conus_centerline_mm'                # conus CSV; same column name as the other sacral scripts
 LENGTH_AUTO_COL = 'length_S1-conus_auto_centerline_mm'      # bottom of the cord segmentation
-PARTICIPANTS_SHEET = 'Spinal level heights (mm)'    # sheet with the 'sex' and 'Height (cm)' columns
 
 
 def subject_id(fname):
@@ -99,14 +98,13 @@ def read_conus_csv(fname):
     return {f"sub-ltr{int(r['subject']):02d}": float(r['world_z_mm_ciss_tip']) for _, r in df.iterrows()}
 
 
-def add_sex_height(df, fname_xlsx):
-    """Add the subject sex ('F'/'M') and height (cm) from the participants Excel file."""
-    xl = pd.read_excel(fname_xlsx, sheet_name=PARTICIPANTS_SHEET)
-    xl = xl[xl['Participants'].astype(str).str.startswith('sub-')]
-    xl['sex'] = xl['sex'].str.upper()
-    xl = xl.rename(columns={'Height (cm)': 'height'})
-    return df.merge(xl[['Participants', 'sex', 'height']], how='left', left_on='subject',
-                    right_on='Participants').drop(columns='Participants')
+def add_sex_height(df, fname_participants):
+    """Add the subject sex ('F'/'M') and height (cm) from the BIDS participants.tsv ('n/a' = missing)."""
+    p = pd.read_csv(fname_participants, sep='\t', na_values='n/a')
+    p['sex'] = p['sex'].str.strip().str.upper()
+    p['height'] = pd.to_numeric(p['height'], errors='coerce').astype(float)
+    return df.merge(p[['participant_id', 'sex', 'height']], how='left', left_on='subject',
+                    right_on='participant_id').drop(columns='participant_id')
 
 
 def measure_subject(name, fname_seg, fname_dseg, dir_out, param_centerline, conus_z_csv=None):
@@ -175,8 +173,9 @@ def main():
                         help="Suffix of the cord segmentation file names. Default: '_seg'.")
     parser.add_argument('-dseg', help='Folder with the spinal-level segmentations '
                                       '(<CISS name>_spinallevels_dseg.nii.gz). Default: same as -seg.')
-    parser.add_argument('-xlsx', required=True,
-                        help=f"Excel file with the subject sex and height ('{PARTICIPANTS_SHEET}' sheet).")
+    parser.add_argument('-participants', required=True,
+                        help="BIDS participants.tsv with the subject sex and height ('participant_id', 'sex', "
+                             "'height').")
     parser.add_argument('-o', required=True, help='Output folder.')
     parser.add_argument('-conus-csv', required=True,
                         help="CSV with the conus world-Z read on the CISS ('subject', 'world_z_mm_ciss_tip').")
@@ -213,7 +212,7 @@ def main():
         raise FileNotFoundError(f'No {pattern} with a matching spinal-level segmentation found in {dir_seg} '
                                 f'(-dseg {dir_dseg}).')
 
-    df = add_sex_height(pd.DataFrame(rows), os.path.expanduser(args.xlsx))
+    df = add_sex_height(pd.DataFrame(rows), os.path.expanduser(args.participants))
     fname_csv = os.path.join(dir_out, 'sacral_length_S1-conus_CISS.csv')
     df.to_csv(fname_csv, index=False)
     print(f'\n{len(df)} subjects. -> {fname_csv}')

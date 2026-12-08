@@ -34,7 +34,7 @@ Example:
     python sacral_length_along_centerline.py \
         -seg ~/Downloads/spinal_level_segmentation_L1-S2 \
         -i ~/Desktop/Balgrist Dataset/derivatives/labels \
-        -xlsx ~/Downloads/spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx \
+        -participants ~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/participants.tsv \
         -o ~/Downloads/sacral_length_results
 
 Author: Elia Rochiccioli (adapted from Jan Valosek's lumbar length script and compute_cord_length.py).
@@ -50,18 +50,15 @@ import nibabel as nib
 
 from spinalcordtoolbox.image import Image
 
-PARTICIPANTS_SHEET = 'Spinal level heights (mm)'   # sheet with the 'sex' and 'Height (cm)' columns
 
 
-def add_sex_height(df, fname_xlsx):
-    """Add the subject sex ('F'/'M') and height (cm) from the participants Excel to a dataframe with a 'subject'
-    column (the length-vs-height figure is produced by correlation_length_height.py)."""
-    xl = pd.read_excel(fname_xlsx, sheet_name=PARTICIPANTS_SHEET)
-    xl = xl[xl['Participants'].astype(str).str.startswith('sub-')]
-    xl['sex'] = xl['sex'].str.upper()
-    xl = xl.rename(columns={'Height (cm)': 'height'})
-    return df.merge(xl[['Participants', 'sex', 'height']], how='left', left_on='subject',
-                    right_on='Participants').drop(columns='Participants')
+def add_sex_height(df, fname_participants):
+    """Add the subject sex ('F'/'M') and height (cm) from the BIDS participants.tsv ('n/a' = missing)."""
+    p = pd.read_csv(fname_participants, sep='\t', na_values='n/a')
+    p['sex'] = p['sex'].str.strip().str.upper()
+    p['height'] = pd.to_numeric(p['height'], errors='coerce').astype(float)
+    return df.merge(p[['participant_id', 'sex', 'height']], how='left', left_on='subject',
+                    right_on='participant_id').drop(columns='participant_id')
 
 
 S1_VALUE = 6            # value of the S1 spinal level in the CISS segmentation
@@ -72,7 +69,7 @@ SACRAL_METRIC = {'name': 'length_S1-conus_centerline', 'label': 'Length S1 to co
 
 DEFAULT_SEG = os.path.expanduser('~/Downloads/spinal_level_segmentation_L1-S2')
 DEFAULT_LOC = os.path.expanduser('~/Desktop/Balgrist Dataset/derivatives/labels')
-DEFAULT_XLSX = os.path.expanduser('~/Downloads/spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx')
+DEFAULT_PARTICIPANTS = os.path.expanduser('~/data/spinal-levels/whole-spine_localizer_Balgrist/bids/participants.tsv')
 DEFAULT_OUTPUT = os.path.expanduser('~/Desktop/Balgrist Dataset/sacral_length')
 # Manually placed/checked bounds from the Slicer tool (make_sacral_place_bounds.py): sub-ltrNN_{S1top,conus}.mrk.json
 DEFAULT_BOUNDS = os.path.expanduser('~/Desktop/Balgrist Dataset/sacral_length/bounds')
@@ -181,8 +178,8 @@ def main():
                         help=f'Folder with the manually placed/checked bounds (sub-ltrNN/sub-ltrNN_{{S1top,conus}}'
                              f'.mrk.json from the Slicer tool). Used when present, otherwise the bounds are computed '
                              f'automatically. Default: {DEFAULT_BOUNDS}')
-    parser.add_argument('-xlsx', default=DEFAULT_XLSX,
-                        help=f'Excel file with the subject sex and height. Default: {DEFAULT_XLSX}')
+    parser.add_argument('-participants', default=DEFAULT_PARTICIPANTS,
+                        help=f'BIDS participants.tsv with the subject sex and height. Default: {DEFAULT_PARTICIPANTS}')
     args = parser.parse_args()
     seg_dir = os.path.abspath(os.path.expanduser(args.seg))
     loc_dir = os.path.abspath(os.path.expanduser(args.i))
@@ -232,7 +229,7 @@ def main():
     df = pd.DataFrame(rows)
 
     # Add the subject sex and height (also used to color and sort the subjects in the figure)
-    df = add_sex_height(df, args.xlsx)
+    df = add_sex_height(df, args.participants)
 
     fname_csv = os.path.join(dir_out, 'sacral_length_S1-conus_centerline.csv')
     df.to_csv(fname_csv, index=False)

@@ -53,7 +53,7 @@ the conus), without the localizer:
 
 ```bash
 conda activate venv_sct
-python sacral_length_ciss.py -seg <cord segs> -dseg <spinal-level segs> -xlsx <bids>/spinal_level_heights_top_L1-bottom_S2_with_chart.xlsx \
+python sacral_length_ciss.py -seg <cord segs> -dseg <spinal-level segs> -participants <bids>/participants.tsv \
     -conus-csv <tip_conus_CISS_worldZ.csv> -o <out>
 python correlation_length_height.py -i <out>/sacral_length_S1-conus_CISS.csv
 ```
@@ -64,5 +64,5 @@ continuing along the filum terminale below the conus tip).
 
 ## Notes
 
-- `sacral_length_along_centerline.py` requires SCT. The subject sex and height are read from the participants Excel
+- `sacral_length_along_centerline.py` requires SCT. The subject sex and height are read from the BIDS participants.tsv
   and carried into the CSV.
