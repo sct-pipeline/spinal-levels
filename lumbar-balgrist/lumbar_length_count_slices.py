@@ -40,8 +40,8 @@ import pandas as pd
 
 from spinalcordtoolbox.image import Image
 
-# Metric definitions, Excel file with the subject sex and height, and plotting shared by the lumbar length scripts
-from utils import LEVELS, METRICS, INPUT_DIR, OUTPUT_DIR, PARTICIPANTS_XLSX, add_sex_height, generate_figure
+# Metric definitions, participants.tsv with the subject sex and height, and plotting shared by the lumbar length scripts
+from utils import LEVELS, METRICS, INPUT_DIR, OUTPUT_DIR, PARTICIPANTS_TSV, add_sex_height, generate_figure
 
 
 def compute_length(fname, metric_name):
@@ -98,9 +98,9 @@ def main():
     parser.add_argument('-metric', choices=list(METRICS), default='top-bottom',
                         help='top-bottom: length from the top of L1 to the bottom of L5; midpoints: distance between '
                              'the L1 and S1 midpoints. Default: top-bottom.')
-    parser.add_argument('-xlsx', default=PARTICIPANTS_XLSX,
-                        help=f'Excel file with the subject sex and height (used to color and sort the points). '
-                             f'Default: {PARTICIPANTS_XLSX}')
+    parser.add_argument('-participants', default=PARTICIPANTS_TSV,
+                        help=f'participants.tsv with the subject sex and height (used to color and sort the points). '
+                             f'Default: {PARTICIPANTS_TSV}')
     args = parser.parse_args()
     dir_path = os.path.abspath(os.path.expanduser(args.i))
     dir_out = os.path.abspath(os.path.expanduser(args.o))
@@ -118,7 +118,7 @@ def main():
     df = pd.DataFrame(rows)
 
     # Add the subject sex and height (also used to color and sort the subjects in the figure)
-    df = add_sex_height(df, args.xlsx)
+    df = add_sex_height(df, args.participants)
 
     # Save the lengths, with sex and height, to a CSV file
     fname_csv = os.path.join(dir_out, f"lumbar_{metric['name']}.csv")

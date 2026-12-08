@@ -53,8 +53,8 @@ from spinalcordtoolbox.image import Image
 from spinalcordtoolbox.centerline.core import ParamCenterline, get_centerline
 from spinalcordtoolbox.types import Centerline
 
-# Metric definitions, Excel file with the subject sex and height, and plotting shared by the lumbar length scripts
-from utils import METRICS, INPUT_DIR, OUTPUT_DIR, PARTICIPANTS_XLSX, add_sex_height, generate_figure
+# Metric definitions, participants.tsv with the subject sex and height, and plotting shared by the lumbar length scripts
+from utils import METRICS, INPUT_DIR, OUTPUT_DIR, PARTICIPANTS_TSV, add_sex_height, generate_figure
 
 
 def get_level_slice(data, value, point):
@@ -141,9 +141,9 @@ def main():
     parser.add_argument('-centerline-smooth', type=int, default=30,
                         help='Degree of smoothing for centerline fitting, only for bspline and linear (as in '
                              'sct_process_segmentation). Default: 30.')
-    parser.add_argument('-xlsx', default=PARTICIPANTS_XLSX,
-                        help=f'Excel file with the subject sex and height (used to color and sort the points). '
-                             f'Default: {PARTICIPANTS_XLSX}')
+    parser.add_argument('-participants', default=PARTICIPANTS_TSV,
+                        help=f'participants.tsv with the subject sex and height (used to color and sort the points). '
+                             f'Default: {PARTICIPANTS_TSV}')
     args = parser.parse_args()
     dir_path = os.path.abspath(os.path.expanduser(args.i))
     dir_out = os.path.abspath(os.path.expanduser(args.o))
@@ -167,7 +167,7 @@ def main():
     df = pd.DataFrame(rows)
 
     # Add the subject sex and height (also used to color and sort the subjects in the figure)
-    df = add_sex_height(df, args.xlsx)
+    df = add_sex_height(df, args.participants)
 
     # Save the lengths, with sex and height, to a CSV file
     fname_csv = os.path.join(dir_out, f"lumbar_{metric['name']}.csv")
