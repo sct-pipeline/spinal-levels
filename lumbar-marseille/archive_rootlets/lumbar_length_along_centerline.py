@@ -2,11 +2,11 @@
 TL;DR: Compute the lumbar spinal cord length from the top of L1 to the bottom of L5 along the spinal cord centerline
 for the lumbar-marseille dataset.
 
-Same measurement as ../lumbar-epfl/lumbar_length_along_centerline.py (-metric top-bottom), so the numbers are
+Same measurement as ../../lumbar-epfl/lumbar_length_along_centerline.py (-metric top-bottom), so the numbers are
 comparable to the other lumbar datasets:
     1. The centerline is fitted to the whole spinal cord segmentation (derivatives/labels/*_sc_seg.nii.gz) using SCT's
        get_centerline() with ParamCenterline (default: polyfit, the same algorithm for all lumbar datasets, see
-       compare_centerline_fitting.py), and converted to physical space (mm).
+       ../compare_centerline_fitting.py), and converted to physical space (mm).
     2. The end points are taken from the spinal levels (rootlets_to_spinal_levels.py output, L1 = 21, L5 = 25):
        top edge of the most superior L1 slice and bottom edge of the most inferior L5 slice (both end slices included).
     3. The length is the arc length of the centerline between the two end points.
@@ -48,7 +48,7 @@ SEG_SUFFIX = '_sc_seg.nii.gz'
 
 def fit_centerline(fname_seg, param_centerline, fname_out=None):
     """
-    Fit the centerline to the spinal cord segmentation (as in ../lumbar-epfl/lumbar_length_along_centerline.py).
+    Fit the centerline to the spinal cord segmentation (as in ../../lumbar-epfl/lumbar_length_along_centerline.py).
     :return: Centerline (SCT) in physical space (mm), and the RPI slice index of each centerline point
     """
     im_seg = Image(fname_seg).change_orientation('RPI')
