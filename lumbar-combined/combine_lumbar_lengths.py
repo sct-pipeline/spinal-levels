@@ -107,7 +107,10 @@ def draw_height_marks(ax, heights, step=10):
     """
     Draw a short vertical line at the bottom of the plot where the height of the (height-sorted) subjects reaches each
     multiple of `step` cm, labelled with that height (e.g. '150 cm', '160 cm', ...). The line is placed just before the
-    first subject with height >= that value; the label is drawn to its right so it never crosses the y-axis.
+    first subject with height >= that value; the label is drawn to its right so it never crosses the y-axis, or to its
+    left when it would go past the right end of the x-axis or be crossed by the next line. A label that would overlap
+    the previous one is moved up to a second row (with a longer line). Call it after plt.tight_layout(): the label
+    positions are checked in display coordinates.
     :param ax: matplotlib axes
     :param heights: heights (cm) of the subjects in x-axis order (ascending), subject i at x = i + 1
     :param step: height step in cm (e.g. 10)
@@ -116,17 +119,41 @@ def draw_height_marks(ax, heights, step=10):
     if len(heights) == 0:
         return
     transform = ax.get_xaxis_transform()  # x in data coordinates, y in axes coordinates
+    renderer = ax.figure.canvas.get_renderer()
+    ax_right = ax.get_window_extent(renderer).x1
+    # (line top, label bottom) in axes coordinates, for the first and the second row
+    rows = [(0.06, 0.02), (0.12, 0.08)]
+    previous_label, previous_bbox = None, None
     first_mark = np.ceil(heights.min() / step) * step
     for mark in np.arange(first_mark, heights.max() + step / 2, step):
         idx = np.argmax(heights >= mark)  # first subject reaching this height (heights are sorted)
         if heights[idx] < mark:
             continue
         x_mark = idx + 1 - 0.5
-        ax.plot([x_mark, x_mark], [0, 0.06], transform=transform, color='dimgray', linewidth=1, zorder=2,
+        x_mark_display = ax.transData.transform((x_mark, 0))[0]
+        if previous_bbox is not None and previous_bbox.x0 < x_mark_display < previous_bbox.x1 + 3:
+            # This line would cross the previous label: previous label to the left of its line
+            previous_label.set_position((-3, 0))
+            previous_label.set_horizontalalignment('right')
+            previous_bbox = previous_label.get_window_extent(renderer)
+        label = ax.annotate(f'{mark:.0f} cm', xy=(x_mark, rows[0][1]), xycoords=transform, xytext=(3, 0),
+                            textcoords='offset points', ha='left', va='bottom', fontsize=LENGTH_FIGURE_FONT_SIZE - 3,
+                            color='dimgray')
+        bbox = label.get_window_extent(renderer)
+        if bbox.x1 > ax_right:
+            # Past the right end of the x-axis: label to the left of the line
+            label.set_position((-3, 0))
+            label.set_horizontalalignment('right')
+            bbox = label.get_window_extent(renderer)
+        row = rows[0]
+        if previous_bbox is not None and bbox.x0 < previous_bbox.x1 + 3:
+            # Overlaps the previous label: second row
+            row = rows[1]
+            label.xy = (x_mark, row[1])
+            bbox = label.get_window_extent(renderer)
+        ax.plot([x_mark, x_mark], [0, row[0]], transform=transform, color='dimgray', linewidth=1, zorder=2,
                 clip_on=False)
-        ax.annotate(f'{mark:.0f} cm', xy=(x_mark, 0.02), xycoords=transform, xytext=(3, 0),
-                    textcoords='offset points', ha='left', va='bottom', fontsize=LENGTH_FIGURE_FONT_SIZE - 3,
-                    color='dimgray')
+        previous_label, previous_bbox = label, bbox
 
 
 def datasets_suffix(df):
@@ -175,10 +202,6 @@ def generate_length_figure(df, dir_out, sort_by='height', height_step=10, panel_
             if mask.any():
                 scatter_points(ax, x[mask], y[mask], color=SEX_COLOR[sex], marker=marker)
 
-    # Height marks (only meaningful when the subjects are sorted by height)
-    if sort_by == 'height' and height_step > 0:
-        draw_height_marks(ax, df['height'].to_numpy(), height_step)
-
     sort_label = 'height' if sort_by == 'height' else 'L1–L5 length'
     ax.set_xticks([])   # subject IDs not shown
     ax.set_xlim(0.5, len(df) + 0.5)
@@ -198,6 +221,10 @@ def generate_length_figure(df, dir_out, sort_by='height', height_step=10, panel_
     # the left margin becomes too large; the second pass starts from axes wide enough for the legend
     plt.tight_layout()
     plt.tight_layout()
+    # Height marks (only meaningful when the subjects are sorted by height); after tight_layout, as the overlap of
+    # their labels is checked in display coordinates
+    if sort_by == 'height' and height_step > 0:
+        draw_height_marks(ax, df['height'].to_numpy(), height_step)
     # Panel letter in the top-left corner (after tight_layout so it stays at the figure edge)
     add_panel_letter(fig, panel_letter)
 
