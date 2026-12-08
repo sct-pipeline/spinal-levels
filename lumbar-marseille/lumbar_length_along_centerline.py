@@ -5,8 +5,8 @@ for the lumbar-marseille dataset.
 Same measurement as ../lumbar-epfl/lumbar_length_along_centerline.py (-metric top-bottom), so the numbers are
 comparable to the other lumbar datasets:
     1. The centerline is fitted to the whole spinal cord segmentation (derivatives/labels/*_sc_seg.nii.gz) using SCT's
-       get_centerline() with ParamCenterline (default: bspline, smooth=30, as in sct_process_segmentation), and
-       converted to physical space (mm).
+       get_centerline() with ParamCenterline (default: polyfit, the same algorithm for all lumbar datasets, see
+       compare_centerline_fitting.py), and converted to physical space (mm).
     2. The end points are taken from the spinal levels (rootlets_to_spinal_levels.py output, L1 = 21, L5 = 25):
        top edge of the most superior L1 slice and bottom edge of the most inferior L5 slice (both end slices included).
     3. The length is the arc length of the centerline between the two end points.
@@ -67,7 +67,7 @@ def main():
                         help='Folder with the spinal cord segmentations. Default: %(default)s')
     parser.add_argument('-participants', default=os.path.join(DATA_DIR, 'participants.tsv'),
                         help='participants.tsv. Default: %(default)s')
-    parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='bspline')
+    parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='polyfit')
     parser.add_argument('-centerline-smooth', type=int, default=30)
     args = parser.parse_args()
     dir_in = os.path.abspath(os.path.expanduser(args.i))

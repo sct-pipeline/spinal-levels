@@ -9,7 +9,9 @@ assumes a straight spinal cord), this script measures the length along the spina
 for the spinal cord curvature (same method as ../lumbar-epfl/lumbar_length_along_centerline.py).
 
     1. The centerline is fitted to the labeled spinal cord segmentation (all levels L1-S2 together, binarized) using
-       SCT's get_centerline() with ParamCenterline (default: bspline, smooth=30, as in sct_process_segmentation). The
+       SCT's get_centerline() with ParamCenterline (default: polyfit, the same algorithm for all lumbar datasets;
+       bspline overestimates the length on the short L1-L5 masks of lumbar-marseille, see
+       ../lumbar-marseille/compare_centerline_fitting.py; here, bspline and polyfit agree within 0.1 mm). The
        centerline has one point per axial slice and is converted to physical space (mm).
        Note that the segmentation covers only L1-S2, so the centerline covers only L1-S2 too.
     2. The two end points are found on the axial slices as in lumbar_length_count_slices.py (-metric):
@@ -136,8 +138,9 @@ def main():
     parser.add_argument('-metric', choices=list(METRICS), default='top-bottom',
                         help='top-bottom: length from the top of L1 to the bottom of L5; midpoints: distance between '
                              'the L1 and S1 midpoints. Default: top-bottom.')
-    parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='bspline',
-                        help='Algorithm for centerline fitting (as in sct_process_segmentation). Default: bspline.')
+    parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='polyfit',
+                        help='Algorithm for centerline fitting (as in sct_process_segmentation). Default: polyfit '
+                             '(same for all lumbar datasets).')
     parser.add_argument('-centerline-smooth', type=int, default=30,
                         help='Degree of smoothing for centerline fitting, only for bspline and linear (as in '
                              'sct_process_segmentation). Default: 30.')
