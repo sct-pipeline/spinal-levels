@@ -126,7 +126,6 @@ def main():
                                 f'figure_correlation_{length_column.removesuffix("_mm")}_height.png')
     fig.savefig(fname_figure, dpi=300)
     print(f'Figure saved to {fname_figure}')
-    plt.show()
 
 
 if __name__ == '__main__':
