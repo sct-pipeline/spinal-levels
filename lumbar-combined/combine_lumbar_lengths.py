@@ -56,7 +56,7 @@ DATA_DIR = os.path.expanduser('~/data/spinal-levels')
 BALGRIST_CSV = os.path.join(DATA_DIR, 'lumbar_Balgrist', 'results_and_figures',
                             'lumbar_length_L1-L5_centerline.csv')
 EPFL_CSV = os.path.join(DATA_DIR, 'lumbar_epfl', 'results_and_figures', 'lumbar_length_L1-L5_along_centerline.csv')
-FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'L1-L5_lengths.xlsx')
+FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'derivatives', 'L1-L5', 'L1-L5_lengths.xlsx')
 NEURORESTORE_TSV = os.path.join(DATA_DIR, 'lumbar_neurorestore', 'Internal_NeuroRestore_dataset.tsv')
 OUTPUT_DIR = os.path.join(DATA_DIR, 'figures_lumbar_combined')
 

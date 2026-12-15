@@ -37,7 +37,7 @@ WHOLE_SPINE_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/whole-spine/p
 KCL_CSV = os.path.join(DATA_DIR, 'cervical_kcl', 'participants.csv')
 BALGRIST_TSV = os.path.join(DATA_DIR, 'whole-spine_localizer_Balgrist', 'bids', 'participants.tsv')
 EPFL_TSV = os.path.join(DATA_DIR, 'lumbar_epfl', 'participants.tsv')
-FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'L1-L5_lengths.xlsx')
+FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'derivatives', 'L1-L5', 'L1-L5_lengths.xlsx')
 NEURORESTORE_TSV = os.path.join(DATA_DIR, 'lumbar_neurorestore', 'Internal_NeuroRestore_dataset.tsv')
 OUTPUT_DIR = os.path.join(DATA_DIR, 'figures_across_datasets')
 

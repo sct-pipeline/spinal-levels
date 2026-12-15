@@ -101,7 +101,7 @@ Outputs (in the current working directory): `lumbar_<metric>_masks.csv`, `figure
 
 [`lumbar-combined/combine_lumbar_lengths.py`](lumbar-combined/combine_lumbar_lengths.py) combines the L1–L5 length along
 the centerline of the Balgrist and EPFL datasets (CSV files from the two `lumbar_length_along_centerline.py` scripts)
-and the Fudan dataset (`~/data/spinal-levels/lumbar_fudan/L1-L5_lengths.xlsx`) into a per-subject
+and the Fudan dataset (`~/data/spinal-levels/lumbar_fudan/derivatives/L1-L5/L1-L5_lengths.xlsx`) into a per-subject
 figure (stratified by sex, sorted by height) and a correlation with height (all subjects pooled). Sex is shown by color
 and the dataset by marker.
 
