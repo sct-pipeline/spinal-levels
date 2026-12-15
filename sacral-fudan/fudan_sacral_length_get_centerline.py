@@ -25,7 +25,7 @@ The script requires the SCT conda environment:
     conda activate venv_sct
 
 Example:
-    python fudan_sacral_length_get_centerline.py -i ~/Desktop/fundan_dataset
+    python fudan_sacral_length_get_centerline.py -i ~/data/spinal-levels/sacral_fudan
 """
 
 import os

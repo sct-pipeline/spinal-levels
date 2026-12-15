@@ -38,7 +38,7 @@ import nibabel as nib
 LENGTH_COL = 'length_S1-conus_centerline_mm'   # same naming as ../sacral-balgrist
 SMOOTH_MM = 10
 
-DEFAULT_ROOT = os.path.expanduser('~/Desktop/fundan_dataset')
+DEFAULT_ROOT = os.path.expanduser('~/data/spinal-levels/sacral_fudan')
 
 
 def mrk_pos(path):
