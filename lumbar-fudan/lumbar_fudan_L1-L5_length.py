@@ -23,28 +23,27 @@ inputs it needs and measures the length, in three steps:
        measurement as lumbar_length_along_centerline.py (-metric top-bottom), so the Fudan
        numbers are comparable to the Balgrist/EPFL cohorts.
 
-Input: a BIDS-like Fudan dataset with
-    rawdata/sub-*/anat/sub-*_CISS.nii.gz
-    markers/sub-*/sub-*_{cord_*,nerveroots_<level>_<L|R>}.json   (Slicer markups, LPS)
-    rawdata/participants.tsv                                     (sex, height, ...)
-and, optionally, manually placed boundary points under -bounds (default: <-i>/derivatives/labels):
+Input:
+    -i : the Fudan source dataset (hc-lumbar-shanghai, BIDS) with
+         sub-*/anat/sub-*_acq-axCISS3d_T2w.nii.gz
+         derivatives/markers/sub-*/sub-*_{cord_*,nerveroots_<level>_<L|R>}.json   (Slicer markups, LPS)
+         participants.tsv                                                          (sex, age, height, weight)
+and, optionally, manually placed boundary points under -bounds (default: <-o>/labels):
     <bounds>/sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json
 
-Output:
-    <-i>/derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz
-                                cord mask rasterized from the cord_* contours (written only if missing)
-    <-o>/L1-L5_lengths.csv / .xlsx   length per subject with sex, height, age, weight
-    <-o>/L1-L5_vs_height.png         length vs height, coloured by sex, with the correlation
-    <-o>/sub-*/anat/sub-*_label-L1L5_dseg.nii.gz   cord = 2, L1-top slice = 1, L5-bottom slice = 5 (not a
-                                                    per-level segmentation), for visual QC
-    <-o>/sub-*/anat/sub-*_centerline.nii.gz        fitted centerline, for visual QC
-    (default -o: <-i>/derivatives/L1-L5)
+Output (-o: derivatives folder):
+    <-o>/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz   cord mask rasterized from the cord_* contours
+    <-o>/L1-L5/L1-L5_lengths.csv / .xlsx   length per subject with sex, height, age, weight
+    <-o>/L1-L5/L1-L5_vs_height.png         length vs height, coloured by sex, with the correlation
+    <-o>/L1-L5/sub-*/anat/sub-*_label-L1L5_dseg.nii.gz   cord = 2, L1-top slice = 1, L5-bottom slice = 5 (not a
+                                                          per-level segmentation), for visual QC
+    <-o>/L1-L5/sub-*/anat/sub-*_centerline.nii.gz        fitted centerline, for visual QC
 
 The script requires the SCT conda environment:
     source ${SCT_DIR}/python/etc/profile.d/conda.sh && conda activate venv_sct
 
 Example:
-    python lumbar_fudan_L1-L5_length.py -i /path/to/fudan
+    python lumbar_fudan_L1-L5_length.py
 
 Centerline method & metric after Jan Valosek (lumbar_length_along_centerline.py).
 """
@@ -61,6 +60,9 @@ from matplotlib.path import Path
 from spinalcordtoolbox.image import Image
 from spinalcordtoolbox.centerline.core import ParamCenterline, get_centerline
 from spinalcordtoolbox.types import Centerline
+
+SOURCE_DIR = os.path.expanduser('~/data/data.neuro.polymtl.ca/hc-lumbar-shanghai')
+DERIVATIVES_DIR = os.path.expanduser('~/data/spinal-levels/lumbar_fudan/derivatives')
 
 SEX_STYLE = {'F': {'color': '#2a78d6', 'marker': 'o', 'label': 'Female'},
              'M': {'color': '#eb6834', 'marker': 's', 'label': 'Male'}}
@@ -181,37 +183,39 @@ def make_figure(df, out_png):
 def main():
     parser = argparse.ArgumentParser(description='Compute the lumbar cord L1-L5 length along the centerline '
                                                  'for the Fudan lumbar dataset from its Slicer annotations.')
-    parser.add_argument('-i', required=True, help='Fudan dataset root (with rawdata/ and markers/).')
+    parser.add_argument('-i', default=SOURCE_DIR,
+                        help=f'Fudan source dataset (CISS images and derivatives/markers). Default: {SOURCE_DIR}')
     parser.add_argument('-bounds', default=None,
                         help='Folder with manual boundary points sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json. '
                              'If a point is missing it is estimated from the nerveroots markers. '
-                             'Default: <-i>/derivatives/labels')
-    parser.add_argument('-o', default=None, help='Output folder. Default: <-i>/derivatives/L1-L5.')
+                             'Default: <-o>/labels')
+    parser.add_argument('-o', default=DERIVATIVES_DIR,
+                        help=f'Derivatives folder (labels/ and L1-L5/ are written there). Default: {DERIVATIVES_DIR}')
     parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='bspline')
     parser.add_argument('-centerline-smooth', type=int, default=30)
     args = parser.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.i))
-    dir_labels = os.path.join(root, 'derivatives', 'labels')
+    dir_derivatives = os.path.abspath(os.path.expanduser(args.o))
+    dir_labels = os.path.join(dir_derivatives, 'labels')
     bounds = os.path.abspath(os.path.expanduser(args.bounds)) if args.bounds else dir_labels
-    out = os.path.abspath(os.path.expanduser(args.o)) if args.o else os.path.join(root, 'derivatives', 'L1-L5')
+    out = os.path.join(dir_derivatives, 'L1-L5')
     os.makedirs(out, exist_ok=True)
     pc = ParamCenterline(algo_fitting=args.centerline_algo, smooth=args.centerline_smooth, minmax=True)
-    part = pd.read_csv(os.path.join(root, 'rawdata', 'participants.tsv'), sep='\t')
+    part = pd.read_csv(os.path.join(root, 'participants.tsv'), sep='\t', na_values='n/a')
 
     rows = []
-    for ciss in sorted(glob.glob(os.path.join(root, 'rawdata', 'sub-*', 'anat', 'sub-*_CISS.nii.gz'))):
+    for ciss in sorted(glob.glob(os.path.join(root, 'sub-*', 'anat', 'sub-*_acq-axCISS3d_T2w.nii.gz'))):
         sub = os.path.basename(ciss).split('_')[0]
-        mdir = os.path.join(root, 'markers', sub)
+        mdir = os.path.join(root, 'derivatives', 'markers', sub)
         ref = nib.load(ciss)
         cord = rasterize_cord(mdir, sub, ref)
         if cord.sum() == 0:
             print(f'{sub}: no cord markers, skipped'); continue
         hdr = ref.header.copy(); hdr.set_data_dtype(np.uint8)
         fname_cord = os.path.join(dir_labels, sub, 'anat', f'{sub}_label-SC_seg.nii.gz')
-        if not os.path.exists(fname_cord):
-            os.makedirs(os.path.dirname(fname_cord), exist_ok=True)
-            nib.save(nib.Nifti1Image(cord.astype(np.uint8), ref.affine, hdr), fname_cord)
+        os.makedirs(os.path.dirname(fname_cord), exist_ok=True)
+        nib.save(nib.Nifti1Image(cord.astype(np.uint8), ref.affine, hdr), fname_cord)
 
         def boundary(name, level):
             f = os.path.join(bounds, sub, 'anat', f'{sub}_label-{name}.mrk.json')
