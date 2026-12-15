@@ -8,13 +8,13 @@ inputs it needs and measures the length, in three steps:
 
     1. Spinal cord mask: the `cord_*` ClosedCurve markers (one closed contour per CISS
        axial slice, LPS) are rasterized onto the CISS grid -> binary cord mask.
-    2. L1-L5 end boundaries along the superior-inferior (S-I) axis, each defined by the
-       rootlet zone of entry (ZEP) on the cord:
-         - L1 top    = ZEP of L1   (top edge of the most superior L1 slice)
-         - L5 bottom = ZEP(S1) - 1 slice = last slice of L5 (bottom edge included)
-       Taken from manually placed Slicer points (`sub-*_L1top.mrk.json`,
-       `sub-*_L5S1.mrk.json`) when available, otherwise estimated automatically as the
-       most superior (max world-Z) point of the `nerveroots_L1` / `nerveroots_S1` markers.
+    2. L1-L5 end boundaries along the superior-inferior (S-I) axis, each at a rootlet zone of
+       entry (ZEP) on the cord = the most superior (max world-Z) point of the L/R
+       `nerveroots_<level>` markers; the boundary is the top edge of the CISS slice containing it:
+         - L1 top        = top edge of the L1-ZEP slice
+         - L5/S1 border  = top edge of the S1-ZEP slice, i.e., L5 ends where S1 starts (bottom of
+                           L5 = top of S1, as in the contiguous Balgrist spinal-level segmentation)
+       No manual points are needed, so everything is derived from the source dataset.
     3. Length: a labeled seg is built (whole cord = 2, value 1 on the L1-top slice, value
        5 on the L5-bottom slice) and the centerline is fitted with SCT's get_centerline()
        + ParamCenterline (bspline, smooth=30, as in sct_process_segmentation). The length
@@ -28,8 +28,6 @@ Input:
          sub-*/anat/sub-*_acq-axCISS3d_T2w.nii.gz
          derivatives/markers/sub-*/sub-*_{cord_*,nerveroots_<level>_<L|R>}.json   (Slicer markups, LPS)
          participants.tsv                                                          (sex, age, height, weight)
-and, optionally, manually placed boundary points under -bounds (default: <-o>/labels):
-    <bounds>/sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json
 
 Output (-o: derivatives folder):
     <-o>/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz   cord mask rasterized from the cord_* contours
@@ -104,18 +102,20 @@ def nerveroot_zep(markers_dir, sub, level):
     return float(np.concatenate(zs).max()) if zs else np.nan
 
 
-def point_world_z(path):
-    """World-Z (mm) of a single-point Slicer markups file."""
-    j = json.load(open(path))
-    return float(j['markups'][0]['controlPoints'][0]['position'][2])
+def slice_world_z(ref_img):
+    """World-Z (mm) of each axial slice k, the slice thickness along Z and the index step (+1/-1) towards superior."""
+    n = ref_img.shape[2]
+    kz = nib.affines.apply_affine(ref_img.affine, np.c_[np.zeros(n), np.zeros(n), np.arange(n)])[:, 2]
+    return kz, abs(kz[1] - kz[0]), int(np.sign(kz[1] - kz[0]))
 
 
-def build_dseg(cord, ref_img, z_l1top, z_l5bot):
-    """Labeled seg for the top-bottom metric: whole cord = 2, L1-top slice = 1, L5-bottom slice = 5."""
-    aff = ref_img.affine
-    kz = nib.affines.apply_affine(
-        aff, np.c_[np.zeros(ref_img.shape[2]), np.zeros(ref_img.shape[2]), np.arange(ref_img.shape[2])])[:, 2]
-    k1, k5 = int(np.argmin(np.abs(kz - z_l1top))), int(np.argmin(np.abs(kz - z_l5bot)))
+def zep_slice(kz, z_zep):
+    """Index of the axial slice containing a ZEP (world-Z)."""
+    return int(np.argmin(np.abs(kz - z_zep)))
+
+
+def build_dseg(cord, k1, k5):
+    """Labeled seg for the top-bottom metric: whole cord = 2, L1-top slice k1 = 1, L5-bottom slice k5 = 5."""
     dseg = cord.astype(np.uint8) * 2
     dseg[:, :, k1][cord[:, :, k1] > 0] = 1
     dseg[:, :, k5][cord[:, :, k5] > 0] = 5
@@ -185,10 +185,6 @@ def main():
                                                  'for the Fudan lumbar dataset from its Slicer annotations.')
     parser.add_argument('-i', default=SOURCE_DIR,
                         help=f'Fudan source dataset (CISS images and derivatives/markers). Default: {SOURCE_DIR}')
-    parser.add_argument('-bounds', default=None,
-                        help='Folder with manual boundary points sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json. '
-                             'If a point is missing it is estimated from the nerveroots markers. '
-                             'Default: <-o>/labels')
     parser.add_argument('-o', default=DERIVATIVES_DIR,
                         help=f'Derivatives folder (labels/ and L1-L5/ are written there). Default: {DERIVATIVES_DIR}')
     parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='bspline')
@@ -198,7 +194,6 @@ def main():
     root = os.path.abspath(os.path.expanduser(args.i))
     dir_derivatives = os.path.abspath(os.path.expanduser(args.o))
     dir_labels = os.path.join(dir_derivatives, 'labels')
-    bounds = os.path.abspath(os.path.expanduser(args.bounds)) if args.bounds else dir_labels
     out = os.path.join(dir_derivatives, 'L1-L5')
     os.makedirs(out, exist_ok=True)
     pc = ParamCenterline(algo_fitting=args.centerline_algo, smooth=args.centerline_smooth, minmax=True)
@@ -217,15 +212,13 @@ def main():
         os.makedirs(os.path.dirname(fname_cord), exist_ok=True)
         nib.save(nib.Nifti1Image(cord.astype(np.uint8), ref.affine, hdr), fname_cord)
 
-        def boundary(name, level):
-            f = os.path.join(bounds, sub, 'anat', f'{sub}_label-{name}.mrk.json')
-            if os.path.exists(f):
-                return point_world_z(f), 'manual'
-            return nerveroot_zep(mdir, sub, level), 'auto'
-
-        z_l1, s1src = boundary('L1top', 'L1')
-        z_l5, s5src = boundary('L5S1', 'S1')
-        dseg = build_dseg(cord, ref, z_l1, z_l5)
+        # L1 top = top edge of the L1-ZEP slice; L5/S1 border = top edge of the S1-ZEP slice, so the last L5 slice
+        # is the slice just superior to the S1-ZEP slice
+        kz, dz, up = slice_world_z(ref)
+        k_l1 = zep_slice(kz, nerveroot_zep(mdir, sub, 'L1'))
+        k_s1 = zep_slice(kz, nerveroot_zep(mdir, sub, 'S1'))
+        z_l1, z_l5 = kz[k_l1] + dz / 2, kz[k_s1] + dz / 2
+        dseg = build_dseg(cord, k_l1, k_s1 + up)
         dir_sub = os.path.join(out, sub, 'anat')
         os.makedirs(dir_sub, exist_ok=True)
         dseg_path = os.path.join(dir_sub, f'{sub}_label-L1L5_dseg.nii.gz')
@@ -237,10 +230,8 @@ def main():
         rows.append({'subject': sub, 'sex': p.get('sex', ''), 'height_cm': p.get('height', np.nan),
                      'age': p.get('age', np.nan), 'weight_kg': p.get('weight', np.nan),
                      'L1-L5_length_mm': round(L, 2),
-                     'L1_boundary': s1src, 'L5_boundary': s5src,
-                     'L1top_z_mm': round(z_l1, 1), 'L5bot_z_mm': round(z_l5, 1)})
-        print(f"{sub}: L1-L5 = {L:5.1f} mm  (sex {p.get('sex','?')}, height {p.get('height','?')} cm, "
-              f"L1 {s1src}, L5 {s5src})")
+                     'L1top_z_mm': round(z_l1, 2), 'L5bot_z_mm': round(z_l5, 2)})
+        print(f"{sub}: L1-L5 = {L:5.1f} mm  (sex {p.get('sex','?')}, height {p.get('height','?')} cm)")
 
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(out, 'L1-L5_lengths.csv'), index=False)
