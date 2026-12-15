@@ -16,6 +16,10 @@ Input (defaults under ~/data/spinal-levels):
 
 Output:
 - <-o>/figure_correlation_LSE-tip_combined_fudan_balgrist.png
+- <-o>/stats_LSE-tip_combined_fudan_balgrist.csv: Spearman rho [95% CI], p and n per comparison, for each cohort and
+  pooled
+- <-o>/results_LSE-tip_combined_fudan_balgrist.md: results paragraph with the LSE-tip length (mean +/- SD [range]) and
+  the correlations, all numbers filled in from the data
 
 Example:
     python correlation_LSE_tip.py
@@ -109,13 +113,69 @@ def load_dataset(dataset, lse_csv, l1l5_csv, s1_csv, l1l5_col=L1L5_COL):
     return df
 
 
-def print_stats(df, label):
+def compute_stats(df, label):
+    """Spearman rho [95% CI], p and n of the LSE-tip length vs each comparison length (one row per comparison)."""
+    rows = []
     for col, _, suffix in COMPARISONS:
         d = df.dropna(subset=['LSE_tip_cm', col, 'sex'])
         rho, p = stats.spearmanr(d['LSE_tip_cm'], d[col])
         rho_lo, rho_hi = spearman_ci(rho, len(d))
         print(f'{label}: LSE-tip vs {suffix}: n = {len(d)}, Spearman rho = {rho:.2f} '
               f'[95% CI {rho_lo:.2f}, {rho_hi:.2f}], p = {p:.3f}')
+        rows.append({'cohort': label, 'comparison': suffix, 'n': len(d), 'rho': rho, 'rho_ci_low': rho_lo,
+                     'rho_ci_high': rho_hi, 'p': p})
+    return rows
+
+
+def describe_mm(x):
+    """'mean ± SD mm (range min–max mm)' of a length in mm."""
+    return f'{x.mean():.1f} ± {x.std():.1f} mm (range {x.min():.1f}–{x.max():.1f} mm)'
+
+
+# Wording of each comparison in the results paragraph
+COMPARISON_TEXT = {'L1-L5': 'L1–L5 length', 'L1-tip': 'L1-to-conus-tip length', 'S1-tip': 'S1-to-conus-tip length'}
+PANEL = {suffix: letter for letter, (_, _, suffix) in zip('ABC', COMPARISONS)}
+
+
+def write_results(both, st, fname):
+    """Results paragraph with every number taken from the data (comparisons ordered by the pooled rho)."""
+    lse_mm = both['length_LSE-conus_centerline_mm']
+    n_sex = both['sex'].value_counts()
+    n_cohort = both['dataset'].value_counts()
+    pooled = st[st['cohort'] == 'Fudan + Balgrist'].sort_values('rho', ascending=False)
+    strength = ['strongest', 'intermediate', 'weakest']
+    parts = []
+    for (_, r), word in zip(pooled.iterrows(), strength):
+        parts.append(f"{word} with the {COMPARISON_TEXT[r['comparison']]} (Spearman ρ = {r['rho']:.2f} "
+                     f"[95% CI {r['rho_ci_low']:.2f}, {r['rho_ci_high']:.2f}], {format_p(r['p'])}; "
+                     f"Figure X{PANEL[r['comparison']]})")
+    order = list(pooled['comparison'])
+    cohort_txt = []
+    for cohort in ['Balgrist', 'Fudan']:
+        c = st[st['cohort'] == cohort].set_index('comparison').loc[order]
+        cohort_txt.append(f"{cohort}: ρ = " + ', '.join(f"{r:.2f}" for r in c['rho']))
+    nonsig_by = {}
+    for cohort in ['Balgrist', 'Fudan']:
+        for comp, p in st[st['cohort'] == cohort].set_index('comparison')['p'].items():
+            if p >= 0.05:
+                nonsig_by.setdefault(comp, []).append(f"{cohort} {format_p(p)}")
+    text = (f"**Length of the lumbosacral enlargement to the conus tip.** Across both cohorts "
+            f"(n = {len(both)}; {n_cohort.get('Balgrist', 0)} Balgrist, {n_cohort.get('Fudan', 0)} Fudan; "
+            f"{n_sex.get('F', 0)} female, {n_sex.get('M', 0)} male), the cord length from the lumbosacral "
+            f"enlargement (LSE) to the conus tip was {describe_mm(lse_mm)}: "
+            + '; '.join(f"{cohort} {describe_mm(both.loc[both['dataset'] == cohort, 'length_LSE-conus_centerline_mm'])}"
+                        for cohort in ['Balgrist', 'Fudan'])
+            + ". The LSE-to-tip length correlated positively with all three cord lengths it was compared against "
+              "(Figure X). The correlation was " + ', '.join(parts[:-1]) + ', and ' + parts[-1] + '. '
+            + "In each cohort separately (" + '; '.join(cohort_txt) + ', for '
+            + ', '.join(COMPARISON_TEXT[c] for c in order) + ', respectively)')
+    if nonsig_by:
+        text += (', the following correlations did not reach significance: '
+                 + '; '.join(f"{COMPARISON_TEXT[c]} ({', '.join(v)})" for c, v in nonsig_by.items()))
+    text += '.\n'
+    with open(fname, 'w') as f:
+        f.write(text)
+    print(f'Results text saved to {fname}')
 
 
 def main():
@@ -143,8 +203,12 @@ def main():
     balgrist = load_dataset('Balgrist', args.balgrist_lse, args.balgrist_l1l5, args.balgrist_s1,
                             l1l5_col=BALGRIST_L1L5_COL)
     both = pd.concat([fudan, balgrist], ignore_index=True)
-    for df, label in [(fudan, 'Fudan'), (balgrist, 'Balgrist'), (both, 'Fudan + Balgrist')]:
-        print_stats(df, label)
+    st = pd.DataFrame([row for df, label in [(fudan, 'Fudan'), (balgrist, 'Balgrist'), (both, 'Fudan + Balgrist')]
+                       for row in compute_stats(df, label)])
+    fname_stats = os.path.join(args.o, 'stats_LSE-tip_combined_fudan_balgrist.csv')
+    st.round({'rho': 3, 'rho_ci_low': 3, 'rho_ci_high': 3}).to_csv(fname_stats, index=False)
+    print(f'Statistics saved to {fname_stats}')
+    write_results(both, st, os.path.join(args.o, 'results_LSE-tip_combined_fudan_balgrist.md'))
     plot_combined(both, os.path.join(args.o, 'figure_correlation_LSE-tip_combined_fudan_balgrist.png'))
 
 
