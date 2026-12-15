@@ -8,12 +8,13 @@ dataset does not ship a localizer centerline; it ships manual cord contours, so 
 ## Method
 
 1. **Centerline.** Per-axial-slice centroid of the CISS cord segmentation
-   (`derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz`, rasterized from the manual `cord_*` contours); it reaches
-   the conus.
-2. **Bounds.** Top of S1 and conus points (`sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json`), derived
-   automatically: top of S1 = most superior point of the S1 nerve-root markers; conus = lowest slice of the cord
-   segmentation.
-3. **Corrected bounds (optional).** If a corrected point exists in a `new/` subfolder next to a subject's bounds, the
+   (`derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz`, rasterized from the manual `cord_*` contours); it
+   reaches the conus.
+2. **Bounds.** Top of S1 and conus points (`derivatives/labels/sub-*/anat/sub-*_label-{S1top,conus}.mrk.json`), written by
+   `../lumbar-fudan/lumbar_fudan_L1-L5_length.py`: top of S1 = L5/S1 border = top edge of the slice with the S1
+   nerve-root entry (most superior S1 nerve-root point), i.e., the bottom of L5 used for the L1–L5 length; conus =
+   lowest slice of the cord segmentation.
+3. **Corrected bounds (optional).** If a corrected point exists in a `new/` subfolder of a subject's labels folder (`sub-*/anat/new/`), the
    length script uses it instead and records the choice in the `S1top_source` / `conus_source` columns. No `new/`
    folders exist at the moment.
 4. **Length.** The centerline x, y are smoothed and the arc length is taken between the two world-Z levels, with

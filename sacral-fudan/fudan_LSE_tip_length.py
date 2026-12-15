@@ -10,7 +10,7 @@ LSE landmark (after Büeler et al. 2024, PLOS ONE, https://doi.org/10.1371/journ
     7 slices at 2.0 mm, 9 slices at 1.8 mm). The CSA is the angle-corrected per-slice CSA from
     sct_process_segmentation. Slices where the full window does not fit within the cord mask are not considered.
 Tip:
-    The conus bound already used for the S1-to-conus length (sacral_length/bounds/sub-*/[new/]sub-*_conus.mrk.json;
+    The conus bound already used for the S1-to-conus length (derivatives/labels/sub-*/anat/[new/]sub-*_label-conus.mrk.json;
     new/ preferred), so the LSE-tip and S1-tip lengths share the same tip. This bound is the lowest slice of the cord
     segmentation. (The paper extrapolated the CSA curve to zero because of its 5-mm slices.)
 Length:
@@ -19,8 +19,8 @@ Length:
     (L1 top from derivatives/L1-L5/L1-L5_lengths.csv, column L1top_z_mm) is computed on the same centerline.
 
 Input (-i: Fudan dataset root):
-- derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz
-- sacral_length/bounds/sub-*/[new/]sub-*_conus.mrk.json
+- derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz
+- derivatives/labels/sub-*/anat/[new/]sub-*_label-conus.mrk.json
 - derivatives/L1-L5/L1-L5_lengths.csv                              # sex, height_cm, ..., L1top_z_mm
 
 Output (-o, default <-i>/LSE_tip_length):
@@ -51,7 +51,8 @@ import matplotlib.pyplot as plt   # noqa: E402
 from spinalcordtoolbox.image import Image   # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fundan_sacral_length import resolve_bound, mrk_pos, cord_centerline, arc_length_between, SMOOTH_MM  # noqa: E402
+from fundan_sacral_length import (labels_dir, cord_mask, resolve_bound, mrk_pos, cord_centerline,  # noqa: E402
+                                  arc_length_between, SMOOTH_MM)
 
 DEFAULT_ROOT = os.path.expanduser('~/data/spinal-levels/sacral_fudan')
 LENGTH_COL = 'length_LSE-conus_centerline_mm'
@@ -124,8 +125,7 @@ def main():
     args = ap.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.i))
-    bounds_dir = os.path.join(root, 'sacral_length', 'bounds')
-    cord_dir = os.path.join(root, 'derivatives', 'cord_seg_from_markers')
+    dir_labels = labels_dir(root)
     demo_csv = os.path.join(root, 'derivatives', 'L1-L5', 'L1-L5_lengths.csv')
     out_dir = os.path.abspath(os.path.expanduser(args.o)) if args.o else os.path.join(root, 'LSE_tip_length')
     dir_csa, dir_qc = os.path.join(out_dir, 'csa'), os.path.join(out_dir, 'qc')
@@ -134,10 +134,10 @@ def main():
     demo = pd.read_csv(demo_csv).set_index('subject')
 
     rows = []
-    for d in sorted(glob.glob(os.path.join(cord_dir, 'sub-*'))):
+    for d in sorted(glob.glob(os.path.join(dir_labels, 'sub-*'))):
         sub = os.path.basename(d)
-        cord = os.path.join(d, f'{sub}_cord_seg.nii.gz')
-        tip_file, tip_src = resolve_bound(bounds_dir, sub, 'conus')
+        cord = cord_mask(dir_labels, sub)
+        tip_file, tip_src = resolve_bound(dir_labels, sub, 'conus')
         if not os.path.exists(cord) or tip_file is None:
             print(f'  skip {sub}: missing cord_seg or conus bound')
             continue

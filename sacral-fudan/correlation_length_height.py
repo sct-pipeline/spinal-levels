@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from visualisation_utils import plot_correlation, spearman_ci   # noqa: E402
 
 DATASET = 'Fudan'   # fixed marker in visualisation_utils.DATASET_MARKERS (diamond)
-LENGTHS_CSV = os.path.expanduser('~/Desktop/fundan_dataset/sacral_length/fundan_sacral_length.csv')
+LENGTHS_CSV = os.path.expanduser('~/data/spinal-levels/sacral_fudan/sacral_length/fundan_sacral_length.csv')
 
 
 def main():
