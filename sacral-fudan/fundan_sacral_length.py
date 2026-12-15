@@ -7,9 +7,10 @@ Unlike Balgrist, the Fudan dataset does not ship a localizer centerline, so the 
 - centerline = per-axial-slice centroid of the CISS cord segmentation
   (derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz, rasterized from the manual cord_* contours; it reaches the
   conus);
-- bounds     = S1-top and conus points (derivatives/labels/sub-*/anat/sub-*_label-{S1top,conus}.mrk.json), derived
-               automatically: S1-top = most superior point of the S1 nerve-root markers; conus = lowest slice of the
-               cord segmentation.
+- bounds     = S1-top and conus points (derivatives/labels/sub-*/anat/sub-*_label-{S1top,conus}.mrk.json), written by
+               ../lumbar-fudan/lumbar_fudan_L1-L5_length.py: S1-top = L5/S1 border = top edge of the slice with the S1
+               nerve-root entry (most superior S1 nerve-root point), i.e., the bottom of L5; conus = lowest slice of
+               the cord segmentation.
 
 If a corrected point exists in a `new/` subfolder of a subject's labels folder (sub-*/anat/new/), this script uses it instead (falling back
 to the original point) and records the choice in the S1top_source / conus_source columns. No `new/` folders exist at

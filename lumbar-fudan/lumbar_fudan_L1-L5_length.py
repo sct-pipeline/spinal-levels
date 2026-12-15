@@ -31,6 +31,9 @@ Input:
 
 Output (-o: derivatives folder):
     <-o>/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz   cord mask rasterized from the cord_* contours
+    <-o>/labels/sub-*/anat/sub-*_label-S1top.mrk.json  top of S1 (= L5/S1 border), for ../sacral-fudan
+    <-o>/labels/sub-*/anat/sub-*_label-conus.mrk.json  conus tip = center of the lowest slice of the cord mask,
+                                                       for ../sacral-fudan
     <-o>/L1-L5/L1-L5_lengths.csv / .xlsx   length per subject with sex, height, age, weight
     <-o>/L1-L5/L1-L5_vs_height.png         length vs height, coloured by sex, with the correlation
     <-o>/L1-L5/sub-*/anat/sub-*_label-L1L5_dseg.nii.gz   cord = 2, L1-top slice = 1, L5-bottom slice = 5 (not a
@@ -112,6 +115,21 @@ def slice_world_z(ref_img):
 def zep_slice(kz, z_zep):
     """Index of the axial slice containing a ZEP (world-Z)."""
     return int(np.argmin(np.abs(kz - z_zep)))
+
+
+def cord_slice_center(cord, ref_img, k):
+    """World (RAS, mm) centroid of the cord mask in axial slice k."""
+    ii, jj = np.nonzero(cord[:, :, k])
+    return nib.affines.apply_affine(ref_img.affine, [ii.mean(), jj.mean(), k])
+
+
+def save_point(fname, ras, description):
+    """Save one point (RAS, mm) as a Slicer markups json (same format as the sacral bounds)."""
+    os.makedirs(os.path.dirname(fname), exist_ok=True)
+    mrk = {'markups': [{'type': 'Fiducial', 'coordinateSystem': 'RAS', 'description': description,
+                        'controlPoints': [{'position': [float(v) for v in ras]}]}]}
+    with open(fname, 'w') as f:
+        json.dump(mrk, f, indent=2)
 
 
 def build_dseg(cord, k1, k5):
@@ -219,6 +237,16 @@ def main():
         k_s1 = zep_slice(kz, nerveroot_zep(mdir, sub, 'S1'))
         z_l1, z_l5 = kz[k_l1] + dz / 2, kz[k_s1] + dz / 2
         dseg = build_dseg(cord, k_l1, k_s1 + up)
+
+        # Sacral bounds: top of S1 at the L5/S1 border; conus tip = center of the lowest slice of the cord mask
+        dir_sub_labels = os.path.join(dir_labels, sub, 'anat')
+        s1top = cord_slice_center(cord, ref, k_s1); s1top[2] = z_l5
+        save_point(os.path.join(dir_sub_labels, f'{sub}_label-S1top.mrk.json'), s1top,
+                   'top of S1 = L5/S1 border = top edge of the slice with the S1 nerve-root entry (max z)')
+        k_cord = np.nonzero(cord.any(axis=(0, 1)))[0]
+        k_tip = k_cord[np.argmin(kz[k_cord])]
+        save_point(os.path.join(dir_sub_labels, f'{sub}_label-conus.mrk.json'), cord_slice_center(cord, ref, k_tip),
+                   'conus tip = center of the lowest slice of the cord mask')
         dir_sub = os.path.join(out, sub, 'anat')
         os.makedirs(dir_sub, exist_ok=True)
         dseg_path = os.path.join(dir_sub, f'{sub}_label-L1L5_dseg.nii.gz')
