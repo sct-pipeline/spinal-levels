@@ -12,13 +12,13 @@ segmentation (typically the conus below the end of the cord mask), the cumulativ
 the distance (mm) is reported in 'get_centerline_extrap_mm' (re-check if > 3 mm).
 
 Input (-i: Fudan dataset root, same layout as fundan_sacral_length.py):
-- derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz
-- sacral_length/bounds/sub-*/[new/]sub-*_{S1top,conus}.mrk.json   (new/ preferred when present)
+- derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz
+- derivatives/labels/sub-*/anat/[new/]sub-*_label-{S1top,conus}.mrk.json   (new/ preferred when present)
 
 Output (-o, default <-i>/sacral_length):
 - fudan_sacral_length_centroid_vs_get_centerline.csv: per subject, both lengths, their difference, the extrapolation
   QC columns and the bound sources
-- centerline/sub-*_cord_seg_centerline.nii.gz: fitted centerline for visual QC
+- centerline/sub-*_label-SC_seg_centerline.nii.gz: fitted centerline for visual QC
 
 The script requires the SCT conda environment:
     source ${SCT_DIR}/python/etc/profile.d/conda.sh
@@ -41,7 +41,8 @@ from spinalcordtoolbox.centerline.core import ParamCenterline, get_centerline
 from spinalcordtoolbox.types import Centerline
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fundan_sacral_length import (resolve_bound, mrk_pos, cord_centerline, arc_length_between,  # noqa: E402
+from fundan_sacral_length import (labels_dir, cord_mask, resolve_bound, mrk_pos, cord_centerline,  # noqa: E402
+                                  arc_length_between,
                                   DEFAULT_ROOT, SMOOTH_MM)
 
 
@@ -89,19 +90,18 @@ def main():
     args = ap.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.i))
-    bounds_dir = os.path.join(root, 'sacral_length', 'bounds')
-    cord_dir = os.path.join(root, 'derivatives', 'cord_seg_from_markers')
+    dir_labels = labels_dir(root)
     out_dir = os.path.abspath(os.path.expanduser(args.o)) if args.o else os.path.join(root, 'sacral_length')
     dir_qc = os.path.join(out_dir, 'centerline')
     os.makedirs(dir_qc, exist_ok=True)
     param_centerline = ParamCenterline(algo_fitting=args.centerline_algo, smooth=args.centerline_smooth, minmax=True)
 
     rows = []
-    for d in sorted(glob.glob(os.path.join(bounds_dir, 'sub-*'))):
+    for d in sorted(glob.glob(os.path.join(dir_labels, 'sub-*'))):
         sub = os.path.basename(d)
-        s1, s1src = resolve_bound(bounds_dir, sub, 'S1top')
-        co, cosrc = resolve_bound(bounds_dir, sub, 'conus')
-        cord = os.path.join(cord_dir, sub, f'{sub}_cord_seg.nii.gz')
+        s1, s1src = resolve_bound(dir_labels, sub, 'S1top')
+        co, cosrc = resolve_bound(dir_labels, sub, 'conus')
+        cord = cord_mask(dir_labels, sub)
         if not (s1 and co):
             print(f'  skip {sub}: missing bound')
             continue

@@ -5,20 +5,21 @@ whole-cord / lumbar centerline metric). The cord curvature is accounted for (arc
 
 Unlike Balgrist, the Fudan dataset does not ship a localizer centerline, so the centerline substrate differs:
 - centerline = per-axial-slice centroid of the CISS cord segmentation
-  (derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz, rasterized from the manual cord_* contours; it reaches the conus);
-- bounds     = S1-top and conus points (sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json), derived
+  (derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz, rasterized from the manual cord_* contours; it reaches the
+  conus);
+- bounds     = S1-top and conus points (derivatives/labels/sub-*/anat/sub-*_label-{S1top,conus}.mrk.json), derived
                automatically: S1-top = most superior point of the S1 nerve-root markers; conus = lowest slice of the
                cord segmentation.
 
-If a corrected point exists in a `new/` subfolder next to a subject's bounds, this script uses it instead (falling back
+If a corrected point exists in a `new/` subfolder of a subject's labels folder (sub-*/anat/new/), this script uses it instead (falling back
 to the original point) and records the choice in the S1top_source / conus_source columns. No `new/` folders exist at
 the moment.
 
 Input (-i: Fudan dataset root):
-- derivatives/cord_seg_from_markers/sub-*/sub-*_cord_seg.nii.gz           # cord mask
-- sacral_length/bounds/sub-*/sub-*_{S1top,conus}.mrk.json   # bounds (automatic)
-- sacral_length/bounds/sub-*/new/sub-*_{S1top,conus}.mrk.json  # corrected bounds (optional, preferred when present)
-- derivatives/L1-L5/L1-L5_lengths.csv                       # sex, height_cm, age, weight_kg
+- derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz                 # cord mask
+- derivatives/labels/sub-*/anat/sub-*_label-{S1top,conus}.mrk.json        # bounds (automatic)
+- derivatives/labels/sub-*/anat/new/sub-*_label-{S1top,conus}.mrk.json    # corrected bounds (optional, preferred)
+- derivatives/L1-L5/L1-L5_lengths.csv                                     # sex, height_cm, age, weight_kg
 
 Output (-o, default <-i>/sacral_length):
 - fundan_sacral_length.csv : subject, sex, height_cm, length_S1-conus_centerline_mm, centerline_extrap_mm (QC;
@@ -50,11 +51,22 @@ def mrk_pos(path):
     return pos
 
 
-def resolve_bound(bounds_dir, subject, name):
-    """Prefer the corrected point in bounds/sub/new/<file>, else the original bounds/sub/<file>. Returns (path, source)."""
-    fname = f'{subject}_{name}.mrk.json'
-    new = os.path.join(bounds_dir, subject, 'new', fname)
-    old = os.path.join(bounds_dir, subject, fname)
+def labels_dir(root):
+    """Folder with the per-subject labels (BIDS-like): <root>/derivatives/labels."""
+    return os.path.join(root, 'derivatives', 'labels')
+
+
+def cord_mask(dir_labels, subject):
+    """Path of the subject's cord mask: <labels>/sub/anat/sub_label-SC_seg.nii.gz."""
+    return os.path.join(dir_labels, subject, 'anat', f'{subject}_label-SC_seg.nii.gz')
+
+
+def resolve_bound(dir_labels, subject, name):
+    """Prefer the corrected point in <labels>/sub/anat/new/<file>, else <labels>/sub/anat/<file>, with
+    <file> = sub_label-<name>.mrk.json. Returns (path, source)."""
+    fname = f'{subject}_label-{name}.mrk.json'
+    new = os.path.join(dir_labels, subject, 'anat', 'new', fname)
+    old = os.path.join(dir_labels, subject, 'anat', fname)
     if os.path.exists(new):
         return new, 'new'
     if os.path.exists(old):
@@ -120,18 +132,17 @@ def main():
     args = ap.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.i))
-    bounds_dir = os.path.join(root, 'sacral_length', 'bounds')
-    cord_dir = os.path.join(root, 'derivatives', 'cord_seg_from_markers')
+    dir_labels = labels_dir(root)
     demo_csv = os.path.join(root, 'derivatives', 'L1-L5', 'L1-L5_lengths.csv')
     out_dir = os.path.abspath(os.path.expanduser(args.o)) if args.o else os.path.join(root, 'sacral_length')
     os.makedirs(out_dir, exist_ok=True)
 
     rows = []
-    for d in sorted(glob.glob(os.path.join(bounds_dir, 'sub-*'))):
+    for d in sorted(glob.glob(os.path.join(dir_labels, 'sub-*'))):
         sub = os.path.basename(d)
-        s1, s1src = resolve_bound(bounds_dir, sub, 'S1top')
-        co, cosrc = resolve_bound(bounds_dir, sub, 'conus')
-        cord = os.path.join(cord_dir, sub, f'{sub}_cord_seg.nii.gz')
+        s1, s1src = resolve_bound(dir_labels, sub, 'S1top')
+        co, cosrc = resolve_bound(dir_labels, sub, 'conus')
+        cord = cord_mask(dir_labels, sub)
         if not (s1 and co):
             print(f'  skip {sub}: missing bound'); continue
         if not os.path.exists(cord):
