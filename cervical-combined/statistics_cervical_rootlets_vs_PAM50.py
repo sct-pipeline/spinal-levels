@@ -289,7 +289,6 @@ def generate_figure(df_paired, res, out_dir, reference, distance):
                                          f'_ref_{reference}_rootlets-vs-PAM50.png')
     fig.savefig(fname_figure, dpi=300)
     print(f'Figure saved to {fname_figure}')
-    plt.show()
 
 
 def main():

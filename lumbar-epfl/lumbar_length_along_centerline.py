@@ -49,7 +49,6 @@ import glob
 import argparse
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from scipy.interpolate import interp1d
 
 from spinalcordtoolbox.image import Image
@@ -177,7 +176,6 @@ def main():
     # Plot the length per subject and its correlation with height (only subjects with known height)
     generate_length_figure(df, metric)
     generate_correlation_figure(df.dropna(subset=['height']).reset_index(drop=True), metric)
-    plt.show()
 
 
 if __name__ == '__main__':

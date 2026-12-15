@@ -122,7 +122,6 @@ def generate_figure(df, dir_out, metric):
     fname_figure = os.path.join(dir_out, f"figure_lumbar_{metric['name']}.png")
     fig.savefig(fname_figure, dpi=300)
     print(f'Figure saved to {fname_figure}')
-    plt.show()
 
 
 def correlation_scatter(df, x_col, y_col, x_label, y_label, title, fname_out):

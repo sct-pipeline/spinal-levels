@@ -157,7 +157,6 @@ def get_parser():
                         help='File name of the figure (e.g. figure_c2_c8.png). Default: built from the distance, '
                              'method(s), plotted datasets and sort order, e.g. figure_spinal_levels_total_distance_2-8'
                              '_method_rootlets_datasets_ds1+ds2_sorted_by_height.png')
-    parser.add_argument('-no-show', action='store_true', help='Do not open the figure window.')
     return parser
 
 
@@ -399,7 +398,7 @@ def add_panel_letter(fig, letter):
 
 
 def generate_distance_figure(df_distance, fname_figure, distance, first_level=FIRST_LEVEL, last_level=LAST_LEVEL,
-                             height_col=HEIGHT_COL, show=True, sort_by='height', marker_edge_width=0.8,
+                             height_col=HEIGHT_COL, sort_by='height', marker_edge_width=0.8,
                              stratify_by_sex=False, height_step=10, panel_letter='A'):
     """
     Generate a figure with subjects on the x-axis (all sorted together by height or by length, see `sort_by`; or
@@ -412,7 +411,6 @@ def generate_distance_figure(df_distance, fname_figure, distance, first_level=FI
     :param first_level: first spinal level
     :param last_level: last spinal level
     :param height_col: name of the column with subject height (cm)
-    :param show: open the figure window
     :param sort_by: order of the subjects on the x-axis, 'height' or 'length'
     :param marker_edge_width: width of the white border around the markers (points); 0 disables it
     :param stratify_by_sex: sort females and males in separate groups, separated by a dashed line
@@ -456,8 +454,6 @@ def generate_distance_figure(df_distance, fname_figure, distance, first_level=FI
     add_panel_letter(fig, panel_letter)
     fig.savefig(fname_figure, dpi=300)
     print(f'Figure saved to {fname_figure}')
-    if show:
-        plt.show()
     plt.close(fig)
 
 
@@ -536,7 +532,7 @@ def main():
         fname_figure = os.path.join(out_dir, default_figure_name(df, distance, args.sort_by, args.stratify_by_sex))
     print(f'Subjects sorted by {args.sort_by}{" within each sex group" if args.stratify_by_sex else ""}.')
     panel_letter = None if args.panel_letter.strip().lower() in ('', 'none') else args.panel_letter
-    generate_distance_figure(df, fname_figure, distance, show=not args.no_show, sort_by=args.sort_by,
+    generate_distance_figure(df, fname_figure, distance, sort_by=args.sort_by,
                              marker_edge_width=args.marker_edge_width, stratify_by_sex=args.stratify_by_sex,
                              height_step=args.height_step, panel_letter=panel_letter)
 

@@ -64,7 +64,6 @@ import os
 import argparse
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from scipy import stats
 # Shared plotting conditions and correlation helpers, same in all figure scripts
 from visualisation_utils import get_dataset_markers, plot_correlation, spearman_ci, format_p
@@ -539,7 +538,6 @@ def main():
                 compare_sex(df.loc[mask, col], df.loc[mask, 'sex'], dataset)
     print()
 
-    plt.show()
 
 
 if __name__ == '__main__':

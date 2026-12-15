@@ -326,7 +326,6 @@ def main():
     generate_length_figure(df, dir_out, args.sort_by, args.height_step, panel_letter=panel_letter)
     generate_correlation_figure(df, dir_out)
     print_summary(df)
-    plt.show()
 
 
 if __name__ == '__main__':
