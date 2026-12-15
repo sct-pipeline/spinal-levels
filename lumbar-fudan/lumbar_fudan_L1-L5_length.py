@@ -27,19 +27,24 @@ Input: a BIDS-like Fudan dataset with
     rawdata/sub-*/anat/sub-*_CISS.nii.gz
     markers/sub-*/sub-*_{cord_*,nerveroots_<level>_<L|R>}.json   (Slicer markups, LPS)
     rawdata/participants.tsv                                     (sex, height, ...)
-and, optionally, manually placed boundary points under -bounds:
-    <bounds>/sub-*/sub-*_{L1top,L5S1}.mrk.json
+and, optionally, manually placed boundary points under -bounds (default: <-i>/derivatives/labels):
+    <bounds>/sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json
 
-Output (-o):
-    L1-L5_lengths.csv / .xlsx   length per subject with sex, height, age, weight
-    L1-L5_vs_height.png         length vs height, coloured by sex, with the correlation
-    sub-*_spinallevels_dseg.nii.gz + centerline/  for visual QC
+Output:
+    <-i>/derivatives/labels/sub-*/anat/sub-*_label-SC_seg.nii.gz
+                                cord mask rasterized from the cord_* contours (written only if missing)
+    <-o>/L1-L5_lengths.csv / .xlsx   length per subject with sex, height, age, weight
+    <-o>/L1-L5_vs_height.png         length vs height, coloured by sex, with the correlation
+    <-o>/sub-*/anat/sub-*_label-L1L5_dseg.nii.gz   cord = 2, L1-top slice = 1, L5-bottom slice = 5 (not a
+                                                    per-level segmentation), for visual QC
+    <-o>/sub-*/anat/sub-*_centerline.nii.gz        fitted centerline, for visual QC
+    (default -o: <-i>/derivatives/L1-L5)
 
 The script requires the SCT conda environment:
     source ${SCT_DIR}/python/etc/profile.d/conda.sh && conda activate venv_sct
 
 Example:
-    python lumbar_fudan_L1-L5_length.py -i /path/to/fudan -bounds /path/to/fudan/derivatives/route_b_boundary
+    python lumbar_fudan_L1-L5_length.py -i /path/to/fudan
 
 Centerline method & metric after Jan Valosek (lumbar_length_along_centerline.py).
 """
@@ -115,7 +120,7 @@ def build_dseg(cord, ref_img, z_l1top, z_l5bot):
     return dseg
 
 
-def length_along_centerline(dseg_path, param_centerline, dir_qc=None):
+def length_along_centerline(dseg_path, param_centerline, fname_centerline=None):
     """Arc length (mm) along the fitted cord centerline between the top of L1 and the bottom of L5.
 
     Same computation as lumbar_length_along_centerline.py (Jan Valosek): fit the centerline to
@@ -136,10 +141,8 @@ def length_along_centerline(dseg_path, param_centerline, dir_qc=None):
     deriv = im_bin.transfo_pix2phys(arr_der.T, mode='relative')
     centerline = Centerline(*points.T, *deriv.T)
     z_ctl = arr_ctl[2]
-    if dir_qc:
-        im_ctl.change_orientation(Image(dseg_path).orientation).save(
-            os.path.join(dir_qc, os.path.basename(dseg_path).replace('.nii.gz', '_centerline.nii.gz')),
-            mutable=True, verbose=0)
+    if fname_centerline:
+        im_ctl.change_orientation(Image(dseg_path).orientation).save(fname_centerline, mutable=True, verbose=0)
     from scipy.interpolate import interp1d
     length_at = interp1d(z_ctl, centerline.incremental_length, fill_value='extrapolate')
     return float(length_at(z_first) - length_at(z_last))
@@ -180,18 +183,19 @@ def main():
                                                  'for the Fudan lumbar dataset from its Slicer annotations.')
     parser.add_argument('-i', required=True, help='Fudan dataset root (with rawdata/ and markers/).')
     parser.add_argument('-bounds', default=None,
-                        help='Folder with manual boundary points sub-*/sub-*_{L1top,L5S1}.mrk.json. '
-                             'If a point is missing it is estimated from the nerveroots markers.')
+                        help='Folder with manual boundary points sub-*/anat/sub-*_label-{L1top,L5S1}.mrk.json. '
+                             'If a point is missing it is estimated from the nerveroots markers. '
+                             'Default: <-i>/derivatives/labels')
     parser.add_argument('-o', default=None, help='Output folder. Default: <-i>/derivatives/L1-L5.')
     parser.add_argument('-centerline-algo', choices=['polyfit', 'bspline', 'linear', 'nurbs'], default='bspline')
     parser.add_argument('-centerline-smooth', type=int, default=30)
     args = parser.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.i))
-    bounds = os.path.abspath(os.path.expanduser(args.bounds)) if args.bounds else None
+    dir_labels = os.path.join(root, 'derivatives', 'labels')
+    bounds = os.path.abspath(os.path.expanduser(args.bounds)) if args.bounds else dir_labels
     out = os.path.abspath(os.path.expanduser(args.o)) if args.o else os.path.join(root, 'derivatives', 'L1-L5')
-    dir_qc = os.path.join(out, 'centerline')
-    os.makedirs(dir_qc, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     pc = ParamCenterline(algo_fitting=args.centerline_algo, smooth=args.centerline_smooth, minmax=True)
     part = pd.read_csv(os.path.join(root, 'rawdata', 'participants.tsv'), sep='\t')
 
@@ -203,20 +207,26 @@ def main():
         cord = rasterize_cord(mdir, sub, ref)
         if cord.sum() == 0:
             print(f'{sub}: no cord markers, skipped'); continue
+        hdr = ref.header.copy(); hdr.set_data_dtype(np.uint8)
+        fname_cord = os.path.join(dir_labels, sub, 'anat', f'{sub}_label-SC_seg.nii.gz')
+        if not os.path.exists(fname_cord):
+            os.makedirs(os.path.dirname(fname_cord), exist_ok=True)
+            nib.save(nib.Nifti1Image(cord.astype(np.uint8), ref.affine, hdr), fname_cord)
 
         def boundary(name, level):
-            f = os.path.join(bounds, sub, f'{sub}_{name}.mrk.json') if bounds else None
-            if f and os.path.exists(f):
+            f = os.path.join(bounds, sub, 'anat', f'{sub}_label-{name}.mrk.json')
+            if os.path.exists(f):
                 return point_world_z(f), 'manual'
             return nerveroot_zep(mdir, sub, level), 'auto'
 
         z_l1, s1src = boundary('L1top', 'L1')
         z_l5, s5src = boundary('L5S1', 'S1')
         dseg = build_dseg(cord, ref, z_l1, z_l5)
-        dseg_path = os.path.join(out, f'{sub}_spinallevels_dseg.nii.gz')
-        hdr = ref.header.copy(); hdr.set_data_dtype(np.uint8)
+        dir_sub = os.path.join(out, sub, 'anat')
+        os.makedirs(dir_sub, exist_ok=True)
+        dseg_path = os.path.join(dir_sub, f'{sub}_label-L1L5_dseg.nii.gz')
         nib.save(nib.Nifti1Image(dseg, ref.affine, hdr), dseg_path)
-        L = length_along_centerline(dseg_path, pc, dir_qc)
+        L = length_along_centerline(dseg_path, pc, os.path.join(dir_sub, f'{sub}_centerline.nii.gz'))
 
         p = part[part.participant_id == sub]
         p = p.iloc[0] if len(p) else {}

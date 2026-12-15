@@ -32,9 +32,21 @@ Fudan numbers comparable to the other cohorts.
 | `utils.py` | Shared plotting style and statistics (mirrors `../lumbar-balgrist/utils.py`). |
 
 ```bash
-python lumbar_fudan_L1-L5_length.py -i <fudan root> -bounds <fudan root>/derivatives/route_b_boundary
+python lumbar_fudan_L1-L5_length.py -i <fudan root>
 python correlation_length_height.py -i <fudan root>/derivatives/L1-L5/L1-L5_lengths.csv
 ```
 
-`lumbar_fudan_L1-L5_length.py` requires SCT (`conda activate venv_sct`). The subject sex and height are read from
+`lumbar_fudan_L1-L5_length.py` requires SCT (`conda activate venv_sct`).
+
+Layout of `<fudan root>/derivatives` (BIDS-like):
+- `labels/sub-*/anat/`: manual or manual-derived inputs
+  - `sub-*_label-SC_seg.nii.gz`: cord mask rasterized from the manual `cord_*` contours (written by
+    `lumbar_fudan_L1-L5_length.py` if missing; also used by `../sacral-fudan`)
+  - `sub-*_label-{L1top,L5S1}.mrk.json`: manual L1-top and L5/S1 boundary points (optional; estimated from the
+    nerve-root markers when missing)
+  - `sub-*_label-{S1top,conus}.mrk.json`: S1-top and conus points used by `../sacral-fudan`
+- `L1-L5/`: outputs of `lumbar_fudan_L1-L5_length.py`
+  - `L1-L5_lengths.csv` / `.xlsx`
+  - `sub-*/anat/sub-*_label-L1L5_dseg.nii.gz` (cord = 2, L1-top slice = 1, L5-bottom slice = 5; not a per-level
+    segmentation) and `sub-*/anat/sub-*_centerline.nii.gz`, for visual QC The subject sex and height are read from
 the dataset `participants.tsv` and carried into `L1-L5_lengths.csv`.
