@@ -50,3 +50,24 @@ Layout of the derivatives folder (`-o`, BIDS-like), all written by `lumbar_fudan
   - `L1-L5_lengths.csv` / `.xlsx`
   - `sub-*/anat/sub-*_label-L1L5_dseg.nii.gz` (cord = 2, L1-top slice = 1, L5-bottom slice = 5; not a per-level
     segmentation) and `sub-*/anat/sub-*_centerline.nii.gz`, for visual QC.
+
+### Two-step pipeline
+
+Only `lumbar_fudan_L1-L5_length.py` reads the source dataset; all other Fudan scripts read its outputs:
+
+```
+hc-lumbar-shanghai (source: CISS, Slicer markups, participants.tsv)
+        │  lumbar_fudan_L1-L5_length.py
+        ▼
+<lumbar_fudan>/derivatives
+   ├─ labels/   (cord mask, S1 top, conus)  ──► ../sacral-fudan/fundan_sacral_length.py, fudan_LSE_tip_length.py
+   └─ L1-L5/L1-L5_lengths.csv/.xlsx         ──► ../sacral-fudan/fudan_LSE_tip_length.py (L1 top, sex, height),
+                                                ../sacral-fudan/correlation_LSE_tip.py,
+                                                ../lumbar-combined/combine_lumbar_lengths.py,
+                                                ../demographics_across_datasets.py
+```
+
+The derivatives contain no manual information: they can be deleted and recreated exactly by re-running
+`lumbar_fudan_L1-L5_length.py`. They are kept (rather than recomputed in every script) so that the cord mask is
+rasterized once and the masks and centerlines can be checked visually (e.g., `ff`). The sacral scripts read them via
+`<sacral_fudan>/derivatives`, a symlink to `<lumbar_fudan>/derivatives`.
