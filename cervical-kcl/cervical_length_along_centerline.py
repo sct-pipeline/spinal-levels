@@ -15,17 +15,18 @@ spinal cord and rootlets segmentations, and plots it per subject.
        ../lumbar-balgrist/lumbar_length_along_centerline.py.
 
 Input:
-- folder with the segmentations (sub-*/ses-*/*_T2w_seg.nii.gz and *_T2w_rootlets.nii.gz or
-  *_T2w_rootlets_labels.nii.gz); rootlets values: 2=C2, 3=C3, ..., 8=C8, 9=T1
-- participants.csv with the subject sex and age (columns: id, sex, age); no height is available for this dataset
+- BIDS dataset hc-cervical-kcl with the segmentations in derivatives/labels/sub-*/ses-*/anat:
+    - *_T2w_label-SC_seg.nii.gz: spinal cord segmentation
+    - *_T2w_label-rootlets_dseg.nii.gz: rootlets segmentation; values: 2=C2, 3=C3, ..., 8=C8, 9=T1
+- participants.tsv of the BIDS dataset with the subject sex and age; no height is available for this dataset
 
-Output (saved to the -o folder, default: ~/data/dwi_normative_database/Olivia_cord_length/results_and_figures):
+Output (saved to the -o folder, default: ~/data/spinal-levels/cervical_kcl/results_and_figures):
     - cervical_length_C2-C8_centerline.csv: length along the centerline per subject and session, with sex and age
       (only subjects with a valid length in both sessions)
     - figure_cervical_length_C2-C8_centerline.png: length per subject (ses-A and ses-B) and test-retest (ses-A vs ses-B,
       with Spearman correlation for sessions on the same day (sub-HFSPAIN*, circles) and on separate days (sub-SPAIN*, squares))
-    - qc/*_spinal_levels.nii.gz: spinal levels projected on the spinal cord segmentation, for visual QC
-    - qc/*_seg_centerline.nii.gz: fitted centerline, for visual QC
+    - qc/*_label-rootlets_dseg_spinal_levels.nii.gz: spinal levels projected on the spinal cord segmentation, for visual QC
+    - qc/*_label-SC_seg_centerline.nii.gz: fitted centerline, for visual QC
 
 The script requires the SCT conda environment to be activated:
     source ${SCT_DIR}/python/etc/profile.d/conda.sh
@@ -33,7 +34,7 @@ The script requires the SCT conda environment to be activated:
 
 Example:
     python cervical_length_along_centerline.py
-    python cervical_length_along_centerline.py -i <path/to/seg_cord_rootlet> -o <output folder>
+    python cervical_length_along_centerline.py -i <path/to/hc-cervical-kcl> -o <output folder>
     python cervical_length_along_centerline.py -plot-only    # only regenerate the figure from the saved CSV file
 
 Author: Jan Valosek
@@ -61,10 +62,8 @@ LAST_LEVEL = 8   # C8
 METRIC_NAME = f'length_C{FIRST_LEVEL}-C{LAST_LEVEL}_centerline'
 METRIC_LABEL = f'Length top C{FIRST_LEVEL} – bottom C{LAST_LEVEL}'
 
-DATA_DIR = os.path.expanduser('~/data/dwi_normative_database/Olivia_cord_length')
-INPUT_DIR = os.path.join(DATA_DIR, 'seg_cord_rootlet')
-PARTICIPANTS_CSV = os.path.join(DATA_DIR, 'participants.csv')
-OUTPUT_DIR = os.path.join(DATA_DIR, 'results_and_figures')
+INPUT_DIR = os.path.expanduser('~/data/data.neuro.polymtl.ca/hc-cervical-kcl')
+OUTPUT_DIR = os.path.expanduser('~/data/spinal-levels/cervical_kcl/results_and_figures')
 
 FONT_SIZE = 14
 
@@ -174,18 +173,16 @@ def compute_length(fname_seg, fname_rootlets, param_centerline, dilate_size, dir
     return out
 
 
-def add_sex_age(df, fname_csv):
+def add_sex_age(df, fname_tsv):
     """
-    Add the subject sex ('F'/'M') and age from participants.csv to the dataframe.
+    Add the subject sex ('F'/'M') and age from the BIDS participants.tsv to the dataframe.
     :param df: dataframe with a 'subject' column
-    :param fname_csv: CSV file with the 'id', 'sex' ('female'/'male') and 'age' columns
-    :return: dataframe with 'sex' and 'age' columns (NaN for subjects not in the CSV file)
+    :param fname_tsv: TSV file with the 'participant_id', 'sex' ('F'/'M') and 'age' columns
+    :return: dataframe with 'sex' and 'age' columns (NaN for subjects not in the TSV file)
     """
-    # utf-8-sig: the CSV file starts with a byte order mark
-    df_participants = pd.read_csv(fname_csv, encoding='utf-8-sig')
-    df_participants['sex'] = df_participants['sex'].str.strip().str[0].str.upper()   # 'female'/'male' -> 'F'/'M'
-    return df.merge(df_participants[['id', 'sex', 'age']], how='left', left_on='subject',
-                    right_on='id').drop(columns='id')
+    df_participants = pd.read_csv(fname_tsv, sep='\t', na_values='n/a')
+    return df.merge(df_participants[['participant_id', 'sex', 'age']], how='left', left_on='subject',
+                    right_on='participant_id').drop(columns='participant_id')
 
 
 def generate_figure(df, dir_out):
@@ -278,12 +275,10 @@ def main():
                                                  f'bottom of C{LAST_LEVEL}) along the spinal cord centerline from the '
                                                  f'spinal cord and rootlets segmentations.')
     parser.add_argument('-i', default=INPUT_DIR,
-                        help=f'Folder with the segmentations (sub-*/ses-*/*_T2w_seg.nii.gz and *_T2w_rootlets*.nii.gz). '
+                        help=f'BIDS dataset with the segmentations in derivatives/labels and with participants.tsv. '
                              f'Default: {INPUT_DIR}')
     parser.add_argument('-o', default=OUTPUT_DIR,
                         help=f'Output folder for the CSV file and the figure. Default: {OUTPUT_DIR}')
-    parser.add_argument('-participants', default=PARTICIPANTS_CSV,
-                        help=f'CSV file with the subject sex and age. Default: {PARTICIPANTS_CSV}')
     parser.add_argument('-dilate', type=int, default=3,
                         help='Size of the spinal cord segmentation dilation in voxels used to intersect it with the '
                              'rootlets (as in ../rootlets_to_spinal_levels.py). Default: 3.')
@@ -310,18 +305,19 @@ def main():
 
     # Compute the length for each subject and session
     rows = []
-    for fname_seg in sorted(glob.glob(os.path.join(dir_path, 'sub-*', 'ses-*', '*_T2w_seg.nii.gz'))):
-        # The rootlets file is named either *_T2w_rootlets.nii.gz or *_T2w_rootlets_labels.nii.gz
-        fname_rootlets = glob.glob(fname_seg.replace('_seg.nii.gz', '_rootlets*.nii.gz'))
+    for fname_seg in sorted(glob.glob(os.path.join(dir_path, 'derivatives', 'labels', 'sub-*', 'ses-*', 'anat',
+                                                   '*_T2w_label-SC_seg.nii.gz'))):
+        fname_rootlets = fname_seg.replace('_label-SC_seg.nii.gz', '_label-rootlets_dseg.nii.gz')
         subject, session = re.search(r'(sub-[^_]+)_(ses-[^_]+)', os.path.basename(fname_seg)).groups()
         print(f'{subject} {session}')
-        if len(fname_rootlets) != 1:
-            print(f'  WARNING: expected one rootlets file, found {len(fname_rootlets)}; skipping.')
+        if not os.path.isfile(fname_rootlets):
+            print(f'  WARNING: rootlets file {fname_rootlets} not found; skipping.')
             continue
         rows.append({'subject': subject, 'session': session,
-                     **compute_length(fname_seg, fname_rootlets[0], param_centerline, args.dilate, dir_qc)})
+                     **compute_length(fname_seg, fname_rootlets, param_centerline, args.dilate, dir_qc)})
     if not rows:
-        raise FileNotFoundError(f'No sub-*/ses-*/*_T2w_seg.nii.gz files found in {dir_path}. Check the -i path.')
+        raise FileNotFoundError(f'No *_T2w_label-SC_seg.nii.gz files found in {dir_path}/derivatives/labels. '
+                                f'Check the -i path.')
     df = pd.DataFrame(rows)
 
     # Keep only the subjects with a valid length in both sessions
@@ -332,7 +328,7 @@ def main():
     df = df[~df['subject'].isin(excluded)]
 
     # Add the subject sex and age
-    df = add_sex_age(df, args.participants)
+    df = add_sex_age(df, os.path.join(dir_path, 'participants.tsv'))
 
     # Save the lengths, with sex and age, to a CSV file
     df.to_csv(fname_csv, index=False)
