@@ -5,7 +5,7 @@ lumbar) and pooled across datasets.
 Datasets (subjects listed in <dataset>/subjects-to-analyse.yml) and the source of sex and age:
     - spine-generic (cervical):  participants.tsv of data-multi-subject
     - whole-spine (cervical):    participants.tsv of whole-spine (ds005616)
-    - kcl (cervical):            participants.csv of the King's College London (KCL) dataset
+    - kcl (cervical):            participants.tsv of hc-cervical-kcl (King's College London, KCL)
     - Balgrist (lumbar):         participants.tsv of the Balgrist localizer dataset (age at ses-03)
     - EPFL (lumbar):             participants.tsv of the EPFL lumbar dataset
     - Fudan (lumbar):            L1-L5_lengths.xlsx
@@ -34,7 +34,7 @@ REPO_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.expanduser('~/data/spinal-levels')
 SPINE_GENERIC_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/data-multi-subject/participants.tsv')
 WHOLE_SPINE_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/whole-spine/participants.tsv')
-KCL_CSV = os.path.join(DATA_DIR, 'cervical_kcl', 'participants.csv')
+KCL_TSV = os.path.expanduser('~/data/data.neuro.polymtl.ca/hc-cervical-kcl/participants.tsv')
 BALGRIST_TSV = os.path.join(DATA_DIR, 'whole-spine_localizer_Balgrist', 'bids', 'participants.tsv')
 EPFL_TSV = os.path.join(DATA_DIR, 'lumbar_epfl', 'participants.tsv')
 FUDAN_XLSX = os.path.join(DATA_DIR, 'lumbar_fudan', 'derivatives', 'L1-L5', 'L1-L5_lengths.xlsx')
@@ -69,13 +69,6 @@ def load_participants_tsv(fname):
     """participant_id, sex and age from a BIDS participants.tsv file."""
     df = pd.read_csv(fname, sep='\t', na_values='n/a')
     return df.rename(columns={'participant_id': 'subject'})[['subject', 'sex', 'age']]
-
-
-def load_kcl(fname):
-    """Sex ('female'/'male' -> 'F'/'M') and age from the KCL participants.csv file."""
-    df = pd.read_csv(fname, encoding='utf-8-sig').rename(columns={'id': 'subject'})
-    df['sex'] = df['sex'].str.strip().str.upper().str[0]
-    return df[['subject', 'sex', 'age']]
 
 
 def load_fudan(fname):
@@ -178,7 +171,7 @@ def main():
     df = pd.concat([
         load_dataset('spine-generic', load_participants_tsv(SPINE_GENERIC_TSV)),
         load_dataset('whole-spine', load_participants_tsv(WHOLE_SPINE_TSV)),
-        load_dataset('kcl', load_kcl(KCL_CSV)),
+        load_dataset('kcl', load_participants_tsv(KCL_TSV)),
         load_dataset('Balgrist', load_participants_tsv(BALGRIST_TSV)),
         load_dataset('EPFL', load_participants_tsv(EPFL_TSV)),
         load_dataset('Fudan', load_fudan(FUDAN_XLSX)),
