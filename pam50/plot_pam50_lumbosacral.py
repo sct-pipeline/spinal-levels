@@ -1,8 +1,8 @@
 """
 Sagittal view of the PAM50 lumbosacral cord: PAM50_t2 midsagittal slice with the spinal levels
 (PAM50_spinal_levels.nii.gz, T12-S5) overlaid, and the landmarks used by pam50_lumbosacral_lengths.py marked:
-top of L1, bottom of L5 (= top of S1), LSE (max smoothed CSA of the current PAM50, and "label 59" of Büeler et al.
-2024), and the conus tip ("label 60").
+top of L1, bottom of L5 (= top of S1), LSE (max smoothed CSA, "label 59", and the LSE of the PMJ-tip aligned CSA
+profiles of the PAM50 participants, if computed), and the conus tip ("label 60").
 
 The landmark positions are read from the CSV written by pam50_lumbosacral_lengths.py (run it first).
 
@@ -49,6 +49,9 @@ def main():
     ap.add_argument('-i', default=os.path.join(__data_dir__, 'PAM50'), help='PAM50 folder (with template/)')
     ap.add_argument('-o', default=os.path.expanduser('~/data/spinal-levels/pam50'), help='Output folder')
     ap.add_argument('-lengths', default=None, help='pam50_lumbosacral_lengths.csv. Default: <-o>/...')
+    ap.add_argument('-show-morpho-lse', action='store_true',
+                    help='Also mark the LSE of the PMJ-tip aligned profiles (lse_morphometric_alignment.py). '
+                         'Default: not shown')
     args = ap.parse_args()
 
     tdir = os.path.join(os.path.expanduser(args.i), 'template')
@@ -62,6 +65,8 @@ def main():
     z_tip = df.loc['S1-tip', 'z_to_mm']
     z_lse = df.loc['LSE-tip', 'z_from_mm']
     z_59 = df.loc['LSE-tip (label 59)', 'z_from_mm']
+    z_morpho = (df['z_from_mm'].get('LSE-tip (morphometric alignment)')   # None if not computed or not requested
+                if args.show_morpho_lse else None)
 
     # Midsagittal slice through the cord (RPI: axis 0 = R-L, axis 1 = P-A, axis 2 = I-S). Plotted in voxel
     # coordinates (column = AP voxel, row = axial slice number).
@@ -113,6 +118,8 @@ def main():
               '#a63603', '-'),
              (k_of(z_lse), f'LSE, max smoothed CSA (slice {round(k_of(z_lse))}): current PAM50', '#d62728', '--'),
              (k_of(z_59), f'LSE, label 59 (slice {round(k_of(z_59))}): Büeler et al. 2024', '#ffbf00', '--'),
+             *([(k_of(z_morpho), f'LSE, PMJ-tip alignment (slice {k_of(z_morpho):.1f}): updated PAM50', '#2ca02c', '--')]
+               if z_morpho is not None else []),
              (k_tip, f'Conus tip, label 60 (slice {round(k_tip)})', '0.4', '-')]
     # Right panel: CSA of the current PAM50 cord mask (per slice and moving average), same slices as the image
     csa = pd.read_csv(os.path.join(args.o, 'pam50_csa_perslice.csv'))

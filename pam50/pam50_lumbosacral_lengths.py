@@ -6,6 +6,9 @@ Measure the lumbosacral cord lengths of the PAM50 template, with the same defini
 - LSE-tip: lumbosacral enlargement (LSE) to the conus tip
 - LSE-tip (label 59): alternative LSE at a fixed PAM50 slice (-lse-slice-alt, default 143, z = -490.34 mm, in L3),
   i.e., the custom "label 59" used in earlier work, with the tip at "label 60"
+- LSE-tip (morphometric alignment): LSE of the PMJ-tip aligned CSA profiles of the PAM50 participants
+  (PAM50-morphometric-alignment r20261028), mapped onto PAM50 by lse_morphometric_alignment.py (run it first;
+  read from -lse-morpho-csv, the row is skipped if the file does not exist)
 - S1-S5  : top edge of S1 to bottom edge of S5 (for reference; in PAM50 the bottom of S5 is the lowest cord slice)
 
 Landmarks:
@@ -73,6 +76,9 @@ def main():
                     help='Spinal levels within which the LSE (max smoothed CSA) is searched. Default: L1:S5')
     ap.add_argument('-lse-slice-alt', type=int, default=143,
                     help='PAM50 slice of the alternative LSE ("label 59"). Default: 143 (z = -490.34 mm)')
+    ap.add_argument('-lse-morpho-csv', default=None,
+                    help='lse_morphometric_alignment.csv (PAM50 slice of the LSE of the PMJ-tip aligned profiles). '
+                         'Default: <-o>/lse_morphometric_alignment.csv')
     args = ap.parse_args()
 
     tdir = os.path.join(os.path.expanduser(args.i), 'template')
@@ -137,6 +143,15 @@ def main():
               'LSE-tip': (f'LSE (slice {k_lse}, {lse_level})', z_lse, 'conus tip', z_tip),
               'LSE-tip (label 59)': (f'label 59 (slice {k_alt}, {level_at(k_alt)})', z_alt, 'label 60', z_tip),
               'S1-S5': ('top of S1', top_edge(S1), 'bottom of S5', bottom_edge(S5))}
+    f_morpho = args.lse_morpho_csv or os.path.join(args.o, 'lse_morphometric_alignment.csv')
+    k_m = None
+    if os.path.isfile(f_morpho):
+        k_m = float(pd.read_csv(f_morpho)['pam50_slice'].iloc[0])
+        bounds['LSE-tip (morphometric alignment)'] = (
+            f'LSE, PMJ-tip aligned profiles (slice {k_m:.1f}, {level_at(int(round(k_m)))})', z_center(k_m),
+            'conus tip', z_tip)
+    else:
+        print(f'NOTE: {f_morpho} not found; skipping the morphometric-alignment LSE')
     rows = []
     for name, (a, za, b, zb) in bounds.items():
         length, _ = arc_length_between(c, za, zb)
@@ -158,6 +173,9 @@ def main():
             label=f'CSA moving average ({n_win} slices = {n_win * dz:.1f} mm)')
     ax.axhline(z_lse, color='#d62728', ls='--',
                label=f'LSE, max smoothed CSA (slice {k_lse}, {lse_level}): current PAM50')
+    if k_m is not None:
+        ax.axhline(z_center(k_m), color='#2ca02c', ls='--',
+                   label=f'LSE, PMJ-tip alignment (slice {k_m:.1f}, {level_at(int(round(k_m)))}): updated PAM50')
     ax.axhline(z_alt, color='#ffbf00', ls='--',
                label=f'LSE, label 59 (slice {k_alt}, {level_at(k_alt)}): Büeler et al. 2024')
     ax.axhline(top_edge(L1), color='0.3', ls=':', label='Top of L1')
